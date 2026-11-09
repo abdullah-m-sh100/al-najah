@@ -1,0 +1,16 @@
+import { defineConfig } from "vitest/config";
+
+export default defineConfig({
+  test: {
+    environment: "node",
+    include: ["tests/**/*.test.ts"],
+    // Fixed, non-secret values so tests never depend on a developer's local .env
+    // and never touch a real database.
+    env: {
+      NODE_ENV: "test",
+      PORT: "4000",
+      MONGODB_URI: "mongodb://127.0.0.1:27017/alnajah_test",
+      FRONTEND_URL: "http://localhost:3000",
+    },
+  },
+});
