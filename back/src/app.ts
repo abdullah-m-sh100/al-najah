@@ -2,8 +2,11 @@ import cors from "cors";
 import express, { type Express } from "express";
 
 import { env } from "./config/env.js";
+import { AUTH_MOUNT_PATH, configureBodyParsers } from "./middlewares/body-parsers.js";
 import { errorHandler } from "./middlewares/error-handler.js";
 import { notFoundHandler } from "./middlewares/not-found.js";
+import { createAuthRateLimiters } from "./middlewares/rate-limit.js";
+import { noStore, originGuard, requireJsonContentType } from "./middlewares/security.js";
 import { apiV1Router } from "./modules/index.js";
 
 export function createApp(): Express {
@@ -20,10 +23,32 @@ export function createApp(): Express {
       origin: (origin, callback) => callback(null, origin === env.FRONTEND_URL),
       credentials: true,
       methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+      // Contract §2.12: the Frontend sends JSON, so Content-Type is the only request header
+      // allowed; Retry-After must be readable by the browser on 429 responses.
+      allowedHeaders: ["Content-Type"],
+      exposedHeaders: ["Retry-After"],
+      maxAge: 600,
     }),
   );
 
-  app.use(express.json({ limit: "1mb" }));
+  // Guard order for unsafe requests (contract §2.11.2):
+  //   origin check → JSON content type (auth paths) → rate limit → body parsing → handler.
+  // A request rejected by an earlier guard has no side effects.
+  app.use(AUTH_MOUNT_PATH, noStore);
+  app.use(originGuard);
+  app.use(AUTH_MOUNT_PATH, requireJsonContentType);
+
+  // IP-level limits (§2.10). Mounted with `app.use` so they stay middleware (not routes): the
+  // GET allow-list of §2.11.3 S-3 is about routes. Each limiter filters by method and exact path.
+  const limits = createAuthRateLimiters();
+  app.use(`${AUTH_MOUNT_PATH}/teacher/register`, limits.register.middleware);
+  app.use(`${AUTH_MOUNT_PATH}/verify-email`, limits.verifyEmail.middleware);
+  app.use(`${AUTH_MOUNT_PATH}/resend-verification`, limits.resendVerification.middleware);
+  app.use(`${AUTH_MOUNT_PATH}/login`, limits.login.middleware);
+  app.use(`${AUTH_MOUNT_PATH}/logout`, limits.logout.middleware);
+  app.use(`${AUTH_MOUNT_PATH}/me`, limits.me.middleware);
+
+  configureBodyParsers(app);
 
   app.use("/api/v1", apiV1Router);
 

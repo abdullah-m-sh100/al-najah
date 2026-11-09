@@ -4,6 +4,7 @@ import { ZodError } from "zod";
 import { AppError } from "../utils/app-error.js";
 import { sendError } from "../utils/api-response.js";
 import { logger } from "../utils/logger.js";
+import { mapZodIssues } from "../utils/validation.js";
 
 /** body-parser / http-errors expose a string `type` we can map to a stable code. */
 function getErrorType(error: unknown): string | undefined {
@@ -37,7 +38,7 @@ export const errorHandler: ErrorRequestHandler = (error: unknown, req, res, next
       400,
       "VALIDATION_ERROR",
       "Request validation failed",
-      error.issues.map((issue) => ({ path: issue.path.join("."), message: issue.message })),
+      mapZodIssues(error.issues),
     );
     return;
   }

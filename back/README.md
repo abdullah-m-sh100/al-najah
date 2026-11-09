@@ -40,8 +40,16 @@ to start with a clear message (variable names only, never values) if something i
 | `NODE_ENV`     | `development`                                 | `development`, `production` or `test`                 |
 | `MONGODB_URI`  | `mongodb://127.0.0.1:27017/alnajah_dev`       | **Local development** database connection string      |
 | `FRONTEND_URL` | `http://localhost:3000`                       | The one origin allowed by CORS (credentials enabled)  |
+| `SESSION_COOKIE_NAME` | `alnajah_sid`                          | Session cookie name (A–Z a–z 0–9 `_` `-`, ≤ 64). Suggested in production: `__Host-alnajah_sid` |
+| `SESSION_IDLE_TTL_DAYS` | `7`                                  | Idle session lifetime in days (1–365); must not exceed the absolute lifetime |
+| `SESSION_ABSOLUTE_TTL_DAYS` | `30`                             | Absolute session lifetime in days (1–365) |
+| `EMAIL_VERIFICATION_TTL_HOURS` | `24`                          | Verification-link lifetime in hours (1–168) |
 
-Tests do not read `.env`; `vitest.config.ts` injects fixed non-secret values.
+The four authentication variables are optional (defaults shown) and only prepare Sprint 1; nothing reads them yet except the cookie helper.
+
+Tests do not read `.env`; `vitest.config.ts` injects fixed non-secret values. **Tests refuse to run** unless
+`MONGODB_URI` names a database ending in `_test` (`tests/setup.ts`); database tests use the local `alnajah_test` and are
+reported as skipped if no MongoDB answers.
 
 ## MongoDB setup (local development)
 
@@ -100,6 +108,31 @@ Any unknown route returns a JSON `404` with code `NOT_FOUND`.
 ## CORS
 
 Only `FRONTEND_URL` is allowed, with `credentials: true` so cookies can be used later. Other origins receive no CORS headers.
+Allowed request header: `Content-Type`; `Retry-After` is exposed to the browser; preflight results are cached for 600 s.
+Open the Frontend through `http://localhost:3000` (not `127.0.0.1`: that is a different origin and is rejected).
+
+## Authentication foundation (Sprint 1 — in progress)
+
+The Sprint 1 contract is [`docs/contracts/sprint1-auth-contract.md`](docs/contracts/sprint1-auth-contract.md)
+(Draft v0.2, awaiting sign-off). Progress, results, blocked tasks and contract clarifications are tracked in
+[`docs/sprint1-implementation-status.md`](docs/sprint1-implementation-status.md).
+
+**No authentication endpoint exists yet.** What is in place, ahead of the endpoints:
+
+- **Validation codes.** Validation failures return `details: [{ path, code, message }]` with stable codes
+  (`required`, `too_short`, `invalid_email`, …); controllers must validate with `parseBody(schema, body)` from `src/utils/validation.ts`.
+- **CSRF guards** (`src/middlewares/security.ts`). Any unsafe method (`POST/PUT/PATCH/DELETE`) is checked against
+  `Origin`/`Referer` → `403 ORIGIN_NOT_ALLOWED`. Under `/api/v1/auth` writes must also be `Content-Type: application/json`
+  (`415`) and every response carries `Cache-Control: no-store`.
+- **Body limit.** `/api/v1/auth/*` accepts at most 16 KB of JSON; everything else keeps 1 MB (`src/middlewares/body-parsers.ts`).
+- **Rate limits** (`src/middlewares/rate-limit.ts`): in-memory, per IP, `429 RATE_LIMITED` with `Retry-After` and
+  `details.retryAfterSeconds`. They reset on restart and are not shared between instances.
+  Behind a reverse proxy, configure Express `trust proxy`, otherwise every client shares one bucket.
+- **Cookie helper** (`src/utils/cookies.ts`): strict reading and `Max-Age`-correct set/clear of the session cookie. No dependency.
+- **Mail** (`src/modules/mail/`): interface plus a development stub that prints the link **only outside production**.
+  No email provider is configured, so production cannot send mail yet.
+
+Guard order for an unsafe request: origin check → JSON content type (auth paths) → rate limit → body parsing → handler.
 
 ## Project structure
 
@@ -109,15 +142,19 @@ back/
 │   ├── config/
 │   │   ├── env.ts            # Zod-validated environment
 │   │   └── database.ts       # Reusable Mongoose connect / disconnect
-│   ├── modules/              # One folder per feature (health for now)
+│   ├── modules/              # One folder per feature
 │   │   ├── health/
+│   │   ├── mail/             # MailService interface + dev/test/unconfigured stand-ins
 │   │   └── index.ts          # Mounts feature routers under /api/v1
-│   ├── middlewares/          # error-handler, not-found
-│   ├── utils/                # api-response, app-error, logger
+│   ├── middlewares/          # error-handler, not-found, security, body-parsers, rate-limit
+│   ├── utils/                # api-response, app-error, logger, validation, cookies
 │   ├── types/
 │   ├── app.ts                # createApp(): Express (no listen, testable)
 │   └── server.ts             # Entry point: listen, DB connect, graceful shutdown
-├── tests/
+├── docs/
+│   ├── contracts/            # sprint1-auth-contract.md (source of truth for Sprint 1)
+│   └── sprint1-implementation-status.md
+├── tests/                    # *.test.ts, setup.ts (test-database guard), helpers/
 ├── tsconfig.json             # Typecheck (src + tests)
 └── tsconfig.build.json       # Build (src only → dist/)
 ```

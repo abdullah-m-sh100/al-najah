@@ -4,6 +4,8 @@ export default defineConfig({
   test: {
     environment: "node",
     include: ["tests/**/*.test.ts"],
+    // Refuses to run unless MONGODB_URI names a "*_test" database (T-12).
+    setupFiles: ["tests/setup.ts"],
     // Fixed, non-secret values so tests never depend on a developer's local .env
     // and never touch a real database.
     env: {

@@ -10,21 +10,36 @@ const isHttpUrl = (value: string): boolean => {
   }
 };
 
-const envSchema = z.object({
-  NODE_ENV: z.enum(["development", "production", "test"]).default("development"),
-  PORT: z.coerce.number().int().min(1).max(65535).default(4000),
-  MONGODB_URI: z
-    .string()
-    .trim()
-    .regex(/^mongodb(\+srv)?:\/\/.+/, "must start with mongodb:// or mongodb+srv://"),
-  // Normalized to a bare origin (no path / trailing slash) so it can be used
-  // directly as the CORS allowed origin.
-  FRONTEND_URL: z
-    .string()
-    .trim()
-    .refine(isHttpUrl, "must be a valid http(s) URL, e.g. http://localhost:3000")
-    .transform((value) => new URL(value).origin),
-});
+const envSchema = z
+  .object({
+    NODE_ENV: z.enum(["development", "production", "test"]).default("development"),
+    PORT: z.coerce.number().int().min(1).max(65535).default(4000),
+    MONGODB_URI: z
+      .string()
+      .trim()
+      .regex(/^mongodb(\+srv)?:\/\/.+/, "must start with mongodb:// or mongodb+srv://"),
+    // Normalized to a bare origin (no path / trailing slash) so it can be used
+    // directly as the CORS allowed origin.
+    FRONTEND_URL: z
+      .string()
+      .trim()
+      .refine(isHttpUrl, "must be a valid http(s) URL, e.g. http://localhost:3000")
+      .transform((value) => new URL(value).origin),
+
+    // --- Authentication (Sprint 1 contract §2.4, §2.5; defaults are assumption A-1 / A-5) ---
+    // Cookie names are RFC 6265 tokens; this stricter alphabet also matches the cookie reader.
+    SESSION_COOKIE_NAME: z
+      .string()
+      .regex(/^[A-Za-z0-9_-]{1,64}$/, "must be 1-64 characters from A-Z a-z 0-9 _ -")
+      .default("alnajah_sid"),
+    SESSION_IDLE_TTL_DAYS: z.coerce.number().int().min(1).max(365).default(7),
+    SESSION_ABSOLUTE_TTL_DAYS: z.coerce.number().int().min(1).max(365).default(30),
+    EMAIL_VERIFICATION_TTL_HOURS: z.coerce.number().int().min(1).max(168).default(24),
+  })
+  .refine((value) => value.SESSION_IDLE_TTL_DAYS <= value.SESSION_ABSOLUTE_TTL_DAYS, {
+    path: ["SESSION_IDLE_TTL_DAYS"],
+    message: "must not be greater than SESSION_ABSOLUTE_TTL_DAYS",
+  });
 
 export type Env = z.infer<typeof envSchema>;
 

@@ -6,6 +6,7 @@ import { z } from "zod";
 import { createApp } from "../src/app.js";
 import { errorHandler } from "../src/middlewares/error-handler.js";
 import { AppError } from "../src/utils/app-error.js";
+import { parseBody } from "../src/utils/validation.js";
 
 const app = createApp();
 
@@ -43,6 +44,10 @@ describe("error response structure", () => {
     throw new AppError(409, "CONFLICT", "Already exists", { field: "email" });
   });
   failing.get("/zod", () => {
+    parseBody(z.object({ name: z.string() }), {});
+  });
+  failing.get("/zod-plain", () => {
+    // A caller that forgot parseBody: no `input` is reported, so the fallback code applies.
     z.object({ name: z.string() }).parse({});
   });
   failing.use(errorHandler);
@@ -77,7 +82,18 @@ describe("error response structure", () => {
     expect(res.status).toBe(400);
     expect(res.body.success).toBe(false);
     expect(res.body.error.code).toBe("VALIDATION_ERROR");
-    expect(res.body.error.details).toEqual([{ path: "name", message: expect.any(String) }]);
+    expect(res.body.error.details).toEqual([
+      { path: "name", code: "required", message: expect.any(String) },
+    ]);
+  });
+
+  it("falls back to invalid_type when validation did not report the input", async () => {
+    const res = await request(failing).get("/zod-plain");
+
+    expect(res.status).toBe(400);
+    expect(res.body.error.details).toEqual([
+      { path: "name", code: "invalid_type", message: expect.any(String) },
+    ]);
   });
 
   it("returns 400 INVALID_JSON for a malformed JSON body on the real app", async () => {

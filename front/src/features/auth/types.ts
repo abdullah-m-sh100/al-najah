@@ -1,0 +1,170 @@
+/**
+ * Authentication types — mirror of `back/docs/contracts/sprint1-auth-contract.md` §7.1.
+ * The contract is the source of truth: change it first, then this file.
+ *
+ * Deviations from the contract's literal text (same types, different spelling):
+ * - `FieldIssueCode` and `ApiErrorCode` are derived from runtime arrays so the API client can
+ *   check codes it receives; the resulting union types are identical to the contract's.
+ * - `ResendVerificationResponse` is added: §4.3 shows its body but §7.1 does not name the type.
+ */
+
+export type UserRole = "admin" | "teacher" | "student";
+
+export type AccountStatus =
+  | "pending_verification"
+  | "pending_approval"
+  | "approved"
+  | "rejected"
+  | "suspended";
+
+/** Every status can occur on a teacher account; the alias lets teacher-only UI import a teacher-named type. */
+export type TeacherApprovalStatus = AccountStatus;
+
+export type GradeLevel =
+  | `grade_${1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12}`
+  | "university";
+
+export interface RegisterTeacherRequest {
+  fullName: string;
+  email: string;
+  phone: string; // E.164, e.g. "+201012345678"
+  password: string;
+  subjects: string[];
+  gradeLevels: GradeLevel[];
+  yearsOfExperience: number; // integer 0–60
+  bio: string; // 20–500 chars, plain text
+}
+
+export interface LoginRequest {
+  email: string;
+  password: string;
+}
+
+export interface VerifyEmailRequest {
+  token: string;
+}
+
+export interface ResendVerificationRequest {
+  email: string;
+}
+
+export interface TeacherProfileSummary {
+  subjects: string[];
+  gradeLevels: GradeLevel[];
+  yearsOfExperience: number;
+  bio: string;
+}
+
+export interface AuthUser {
+  id: string;
+  fullName: string;
+  email: string;
+  phone: string | null;
+  role: UserRole;
+  status: AccountStatus;
+  emailVerified: boolean;
+  createdAt: string; // ISO-8601
+  lastLoginAt: string | null;
+  teacherProfile?: TeacherProfileSummary; // only when role === "teacher"
+}
+
+/** `data` of register, login and me responses. */
+export interface AuthResponse {
+  user: AuthUser;
+}
+
+export interface VerifyEmailResponse {
+  email: string;
+  role: UserRole;
+  status: AccountStatus;
+}
+
+/** `data` of the resend-verification response (§4.3): always `{ accepted: true }`. */
+export interface ResendVerificationResponse {
+  accepted: boolean;
+}
+
+export interface ApiSuccess<T> {
+  success: true;
+  data: T;
+  message: string;
+}
+
+export const FIELD_ISSUE_CODES = [
+  "required",
+  "invalid_type",
+  "too_short",
+  "too_long",
+  "invalid_format",
+  "invalid_email",
+  "invalid_phone",
+  "weak_password",
+  "invalid_enum",
+  "too_few_items",
+  "too_many_items",
+  "out_of_range",
+  "unrecognized_key",
+] as const;
+
+export type FieldIssueCode = (typeof FIELD_ISSUE_CODES)[number];
+
+export interface ApiFieldIssue {
+  path: string; // "email", "subjects.2"
+  code: FieldIssueCode;
+  message: string; // English, for logs only
+}
+
+export const API_ERROR_CODES = [
+  "VALIDATION_ERROR",
+  "INVALID_JSON",
+  "VERIFICATION_TOKEN_INVALID",
+  "VERIFICATION_TOKEN_EXPIRED",
+  "UNAUTHENTICATED",
+  "SESSION_EXPIRED",
+  "INVALID_CREDENTIALS",
+  "EMAIL_NOT_VERIFIED",
+  "ACCOUNT_REJECTED",
+  "ACCOUNT_SUSPENDED",
+  "ACCOUNT_NOT_APPROVED",
+  "FORBIDDEN",
+  "ORIGIN_NOT_ALLOWED",
+  "NOT_FOUND",
+  "EMAIL_ALREADY_REGISTERED",
+  "PAYLOAD_TOO_LARGE",
+  "UNSUPPORTED_MEDIA_TYPE",
+  "RATE_LIMITED",
+  "INTERNAL_SERVER_ERROR",
+  "NETWORK_ERROR", // client-side only: fetch rejected / no response
+] as const;
+
+export type ApiErrorCode = (typeof API_ERROR_CODES)[number];
+
+/** Wire format of every error response. */
+export interface ApiErrorResponse {
+  success: false;
+  error: { code: ApiErrorCode; message: string; details?: unknown };
+}
+
+export interface AccountBlockedDetails {
+  reason: string | null;
+}
+export interface RateLimitedDetails {
+  retryAfterSeconds: number;
+}
+export interface NotApprovedDetails {
+  status: AccountStatus;
+}
+
+/** What the API client throws. */
+export interface ApiError {
+  status: number; // HTTP status, 0 for NETWORK_ERROR
+  code: ApiErrorCode;
+  message: string;
+  details?: ApiFieldIssue[] | AccountBlockedDetails | RateLimitedDetails | NotApprovedDetails;
+}
+
+/** Authentication state held by the (later) AuthProvider — contract §7.3. */
+export type AuthState =
+  | { status: "loading"; user: null } // first GET /auth/me in flight
+  | { status: "unauthenticated"; user: null; reason?: "expired" | "logged_out" }
+  | { status: "authenticated"; user: AuthUser }; // status is pending_approval or approved

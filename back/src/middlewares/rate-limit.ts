@@ -1,0 +1,191 @@
+import type { Request, RequestHandler, Response } from "express";
+
+import { sendError } from "../utils/api-response.js";
+
+/**
+ * In-house, in-memory rate limiter (contract §2.10, task T-3). No dependency.
+ *
+ * Limits are per process: they reset on restart and are not shared between instances (OD-05).
+ * The client IP is `req.ip`; behind a reverse proxy Express's `trust proxy` must be configured,
+ * otherwise every user shares the proxy's IP (how production fronts the app is not specified).
+ *
+ * Fixed windows: the first counted request of a key opens a window of `windowMs`; once `max`
+ * requests were counted inside it, further requests get `429 RATE_LIMITED` with `Retry-After`.
+ */
+
+export interface RateLimiterOptions {
+  /** Short label, used in tests and logs. */
+  name: string;
+  windowMs: number;
+  /** Requests (or failures, see `countOn`) allowed per key per window. */
+  max: number;
+  /** Bucket key for a request; `null` skips the limiter for that request. */
+  key: (req: Request) => string | null;
+  /** Only these HTTP methods are limited; others pass untouched. Default: every method. */
+  methods?: readonly string[];
+  /** Only count when the request path is exactly the mount point (no sub-paths). */
+  exactMountOnly?: boolean;
+  /**
+   * `"request"` (default) counts every request on arrival.
+   * `"failure"` counts a request on arrival and gives the slot back if the response turns out not
+   * to be a failure — so a burst of parallel wrong guesses is counted before any answer exists,
+   * while successful requests never consume the budget.
+   */
+  countOn?: "request" | "failure";
+  /** What a failure is for `countOn: "failure"`. Default: HTTP 401. */
+  isFailure?: (res: Response) => boolean;
+  /** Injectable clock (ms); defaults to `Date.now`. */
+  now?: () => number;
+  /** Upper bound on tracked keys; expired keys are swept first, then the oldest are evicted. */
+  maxKeys?: number;
+}
+
+export interface RateLimiter {
+  readonly name: string;
+  readonly middleware: RequestHandler;
+  /** Forget everything (tests). */
+  reset(): void;
+  /** Number of tracked keys (tests). */
+  size(): number;
+}
+
+interface Bucket {
+  count: number;
+  resetAt: number;
+}
+
+const DEFAULT_MAX_KEYS = 50_000;
+
+export function createRateLimiter(options: RateLimiterOptions): RateLimiter {
+  const {
+    name,
+    windowMs,
+    max,
+    key,
+    methods,
+    exactMountOnly = false,
+    countOn = "request",
+    isFailure = (res: Response) => res.statusCode === 401,
+    now = Date.now,
+    maxKeys = DEFAULT_MAX_KEYS,
+  } = options;
+
+  const methodSet = methods ? new Set(methods.map((m) => m.toUpperCase())) : null;
+  const buckets = new Map<string, Bucket>();
+
+  function sweep(currentTime: number): void {
+    for (const [bucketKey, bucket] of buckets) {
+      if (bucket.resetAt <= currentTime) buckets.delete(bucketKey);
+    }
+    // Still too many live keys (a flood of distinct keys): evict the oldest ones.
+    while (buckets.size >= maxKeys) {
+      const oldest = buckets.keys().next();
+      if (oldest.done) break;
+      buckets.delete(oldest.value);
+    }
+  }
+
+  function middleware(req: Request, res: Response, next: (error?: unknown) => void): void {
+    if (methodSet && !methodSet.has(req.method)) return next();
+    if (exactMountOnly && req.path !== "/") return next();
+
+    const bucketKey = key(req);
+    if (bucketKey === null) return next();
+
+    const currentTime = now();
+    let bucket = buckets.get(bucketKey);
+    if (bucket && bucket.resetAt <= currentTime) {
+      buckets.delete(bucketKey);
+      bucket = undefined;
+    }
+
+    if (bucket && bucket.count >= max) {
+      const retryAfterSeconds = Math.max(1, Math.ceil((bucket.resetAt - currentTime) / 1000));
+      res.setHeader("Retry-After", String(retryAfterSeconds));
+      sendError(res, 429, "RATE_LIMITED", "Too many requests. Please try again later.", {
+        retryAfterSeconds,
+      });
+      return;
+    }
+
+    if (!bucket) {
+      if (buckets.size >= maxKeys) sweep(currentTime);
+      bucket = { count: 0, resetAt: currentTime + windowMs };
+      buckets.set(bucketKey, bucket);
+    }
+    bucket.count += 1;
+
+    if (countOn === "failure") {
+      const claimed = bucket;
+      res.once("finish", () => {
+        // Give the slot back for non-failures, unless the window already rolled over.
+        if (!isFailure(res) && claimed.count > 0 && buckets.get(bucketKey) === claimed) {
+          claimed.count -= 1;
+        }
+      });
+    }
+
+    next();
+  }
+
+  return {
+    name,
+    middleware,
+    reset: () => buckets.clear(),
+    size: () => buckets.size,
+  };
+}
+
+/** Key by client IP. */
+export const ipKey = (req: Request): string => req.ip ?? "unknown";
+
+/**
+ * Key by (email, IP) for the login throttle. Needs a parsed body, so it can only be mounted AFTER
+ * body parsing (see the note in docs/sprint1-implementation-status.md). A missing or non-string
+ * email falls back to an empty email, i.e. one bucket per IP for malformed requests.
+ */
+export function emailAndIpKey(req: Request): string {
+  const body = req.body as { email?: unknown } | undefined;
+  const email = typeof body?.email === "string" ? body.email.trim().toLowerCase().slice(0, 254) : "";
+  return `${ipKey(req)}|${email}`;
+}
+
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
+
+/** Contract §2.10 / assumption A-2. Every call creates independent state. */
+export function createAuthRateLimiters(now?: () => number) {
+  const common = { methods: ["POST"], exactMountOnly: true, key: ipKey, ...(now ? { now } : {}) } as const;
+
+  return {
+    register: createRateLimiter({ ...common, name: "register", windowMs: HOUR, max: 5 }),
+    login: createRateLimiter({ ...common, name: "login", windowMs: 15 * MINUTE, max: 10 }),
+    verifyEmail: createRateLimiter({ ...common, name: "verify-email", windowMs: HOUR, max: 20 }),
+    resendVerification: createRateLimiter({ ...common, name: "resend-verification", windowMs: HOUR, max: 5 }),
+    logout: createRateLimiter({ ...common, name: "logout", windowMs: MINUTE, max: 120 }),
+    me: createRateLimiter({
+      name: "me",
+      windowMs: MINUTE,
+      max: 120,
+      key: ipKey,
+      methods: ["GET"],
+      exactMountOnly: true,
+      ...(now ? { now } : {}),
+    }),
+    /**
+     * 5 failed logins per 15 minutes per (email, IP). Built here so the numbers live in one place,
+     * but NOT mounted yet: it needs the parsed body and the login route (T-9).
+     */
+    loginPerEmail: createRateLimiter({
+      name: "login-per-email",
+      windowMs: 15 * MINUTE,
+      max: 5,
+      key: emailAndIpKey,
+      methods: ["POST"],
+      countOn: "failure",
+      ...(now ? { now } : {}),
+    }),
+  };
+}
+
+export type AuthRateLimiters = ReturnType<typeof createAuthRateLimiters>;

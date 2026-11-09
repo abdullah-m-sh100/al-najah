@@ -1,0 +1,21 @@
+import express, { type Express } from "express";
+
+/** Everything under this prefix handles credentials, so it accepts only tiny JSON bodies. */
+export const AUTH_MOUNT_PATH = "/api/v1/auth";
+export const AUTH_BODY_LIMIT = "16kb";
+export const DEFAULT_BODY_LIMIT = "1mb";
+
+/**
+ * JSON body parsing with two limits (contract F-4).
+ *
+ * The auth parser is mounted on {@link AUTH_MOUNT_PATH} *before* the default one. Matching is done by
+ * Express's own mount-path logic (the same one that routes the request), so a differently-cased
+ * path such as `/API/V1/AUTH/login` cannot slip past the small limit while still reaching the
+ * auth routes. Once the auth parser has read a body, the default parser sees it as already
+ * parsed and skips it; oversized bodies are rejected by the auth parser with `entity.too.large`
+ * (mapped to `413 PAYLOAD_TOO_LARGE` by the error handler).
+ */
+export function configureBodyParsers(app: Express): void {
+  app.use(AUTH_MOUNT_PATH, express.json({ limit: AUTH_BODY_LIMIT }));
+  app.use(express.json({ limit: DEFAULT_BODY_LIMIT }));
+}
