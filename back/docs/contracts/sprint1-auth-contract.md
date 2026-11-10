@@ -2,7 +2,7 @@
 
 | | |
 | --- | --- |
-| **Status** | **v0.3 — Implementation Ready** (S1-DEC-01, 2026-11-09). OD-01, OD-02 and OD-09 are resolved (D-13 … D-15); no blocking contradiction remains ([§11.5](#115-consistency-review-of-v03)). Foundation tasks F-1 … F-4, T-1 … T-4 and the guard of T-12 are implemented; the authentication endpoints are **not** yet. Readiness and the remaining gates: [§11.6](#116-readiness). |
+| **Status** | **v0.4 — Email-First Registration** (S1-UNIFIED-03, 2026-11-10). Supersedes v0.3 for teacher registration only: release blocker **RB-1 (account pre-hijacking) is resolved by design (D-21)** — see [§2.9](#29-registration-flow-email-first-consistency-and-email-ownership--decided--d-21-supersedes-d-16-for-teachers-resolves-rb-1) and the attack criteria of §8.2c. Everything else of v0.3 stands. Login, logout and `GET /auth/me` are not implemented yet. Readiness and the remaining gates: [§11.6](#116-readiness). |
 | **Audience** | Backend and Frontend engineers. This is the single source of truth: if code and this document disagree, fix one of them in the same change. |
 | **Scope** | Teacher registration, email verification, login, logout, current user. Students register in Sprint 3; admin approval endpoints belong to Sprint 2. |
 | **Base URL** | `{API_BASE}` = `http://localhost:4000/api/v1` (Frontend: `NEXT_PUBLIC_API_BASE_URL`) |
@@ -12,6 +12,16 @@
 - **[Decided]** (`D-n`) follows directly from the Sprint 1 requirements, from the existing foundation, or was decided by the owner. Implemented as written.
 - **[Assumption · A-n]** is a tunable default this document needed in order to be testable. **Nobody has decided it**; changing it means editing a value and its tests, not redesigning.
 - **[Proposed · OD-nn]** is a deferred decision that belongs to the owner. A default applies until it is decided, and each one has a **gate** saying what it blocks.
+
+**Changes in v0.4 (S1-UNIFIED-03 — email-first registration, resolves RB-1)**
+
+- **Release blocker RB-1 resolved by design (D-21):** registration is **email-first**. `POST /auth/teacher/register` now takes **only an email**. It creates a *pending registration* (a hashed single-use token, no password, no profile) and sends the verification email. The teacher opens the link, the Frontend shows the full form, and **`POST /auth/teacher/complete-registration`** (new) creates the final `users` and `teacherProfiles` documents **only after email ownership is proven by the token** — with the password and profile chosen by the person who controls the mailbox. No authenticatable user, no password and no profile exist before that proof (§2.9, §4).
+- **§4.1–§4.3 rewritten, §4.3a added:** register (request, `202`), verify-email (**check** the token, non-consuming, `200 { email, role }`), resend-verification (same operation as register, `200`), complete-registration (`201`, status `pending_approval`).
+- **§6.3a new:** the `pendingRegistrations` collection and its three indexes (`email` unique, `tokenHash` unique, TTL cleanup on `expiresAt`). `users`, `teacherProfiles` and `sessions` are unchanged; `users.emailVerification.*` and the `pending_verification` status stay in the schema for the student flow (Sprint 3) and legacy data, and are **not used by the teacher flow**.
+- **§2.2, §2.5, §2.10:** the `pending_verification` → `pending_approval` transition for teachers is replaced by "completed registration → `pending_approval`"; the 72 h unverified-account expiry no longer applies to teachers (pending records expire with their token, 24 h, and are cleaned by the database TTL index); the new endpoint has its own IP limit.
+- **§7:** new Frontend DTOs, routes and Arabic states (§7.1, §7.4, §7.5). No new error code: all of v0.3's codes are reused.
+- **§8.1/§8.2 rewritten;** §8.2c adds the RB-1 attack criteria; **§9, §11** updated (decision D-21, OD-12 and OD-19 resolved, T-8 re-opened and re-done as T-8b).
+- Login, logout, `GET /auth/me`, sessions, the password hasher and every other part of v0.3 are unchanged.
 
 **Changes in v0.3 (S1-DEC-01 — blocking decisions finalised)**
 
@@ -99,8 +109,8 @@ Allowed transitions (anything else is a bug):
 
 | From | To | Triggered by |
 | --- | --- | --- |
-| *(register)* | `pending_verification` | Teacher registration (and student registration in Sprint 3) |
-| `pending_verification` | `pending_approval` | Successful email verification, **role = teacher** |
+| *(completed registration)* | `pending_approval` | Teacher registration **completed after the mailbox was proven** (§2.9, v0.4). `pending_verification` is created only by the student flow (Sprint 3) and may exist as legacy data |
+| `pending_verification` | `pending_approval` | *Not used for teachers since v0.4* (a teacher user is created directly in `pending_approval`) |
 | `pending_verification` | `approved` | Successful email verification, **role = student** (group approval is separate — Sprint 3) |
 | `pending_approval` | `approved` or `rejected` | Admin (Sprint 2) |
 | `approved` | `suspended` | Admin (Sprint 2) |
@@ -109,7 +119,7 @@ Allowed transitions (anything else is a bug):
 
 Side effect rule: **entering `rejected` or `suspended` revokes every session of that user** (§2.6).
 
-A `pending_verification` account that is never verified **expires**: it is removed, with its profile, after `UNVERIFIED_ACCOUNT_TTL_HOURS` (72 h by default, §2.5, §2.9). No other status expires.
+Under v0.4 a teacher is **never** in `pending_verification`: until the email is proven only a `pendingRegistrations` record exists (§6.3a), and it expires with its token (`EMAIL_VERIFICATION_TTL_HOURS`). Should a `pending_verification` user exist (student flow in Sprint 3, legacy data) the v0.3 rule applies to it: it is removed, with its profile, after `UNVERIFIED_ACCOUNT_TTL_HOURS` by the sweeper. No other status expires.
 
 Protected teacher features require `role = teacher` **and** `status = approved`. A `pending_approval` teacher is authenticated but not authorised for them; the server answers `403 ACCOUNT_NOT_APPROVED` (§5).
 
@@ -156,7 +166,7 @@ Why not JWT: the platform needs instant revocation (approval and suspension chan
 | Item | Default | Rule |
 | --- | --- | --- |
 | Email verification token | **24 hours** | Single use. A new token (resend) invalidates the previous one. Stored hashed. |
-| Unverified account retention | **72 hours** (`UNVERIFIED_ACCOUNT_TTL_HOURS`, A-12) | A `pending_verification` account that was never verified is removed, with its profile, by the sweeper (T-10). Must be ≥ the verification-token lifetime. |
+| Pending registration | **`EMAIL_VERIFICATION_TTL_HOURS`** (24 h) | An open email-first request; valid until its token expires; cleaned by the database TTL index (cleanup only). The 72 h `UNVERIFIED_ACCOUNT_TTL_HOURS` of v0.3 applies only to `pending_verification` *users* (student flow, legacy) |
 | Session idle timeout | **7 days** | Sliding: renewed on use by Frontend-originated requests; the database write is throttled to once per hour per session (§2.6.1 step 5). Enforced by the server on every authenticated request. |
 | Session absolute lifetime | **30 days** | Never extended; the user must log in again. |
 | Login throttling window | 15 minutes | See §2.10. |
@@ -283,62 +293,64 @@ Behaviour:
 - Sprint 1 tests create admin fixtures directly in the test database (T-12); they do not depend on the CLI.
 - **Still deferred to Sprint 2 (OD-09b):** forced first-login password change, two-factor authentication, protection of the last admin.
 
-### 2.9 Registration flow, consistency and email ownership — [Decided]
+### 2.9 Registration flow: email-first, consistency and email ownership — [Decided · D-21, supersedes D-16 for teachers; resolves RB-1]
 
-**Fact.** The local development database is a **standalone** `mongod`. A standalone server rejects multi-document transactions (they require a replica set or a sharded cluster). How production is deployed has **not been specified** (OD-16). This contract is therefore correct **without** transactions and treats them as an optional optimisation (last subsection).
+**Fact.** The local development database is a **standalone** `mongod`. A standalone server rejects multi-document transactions. How production is deployed has **not been specified** (OD-16). This contract is therefore correct **without** transactions: single-document writes are atomic and are the only atomicity it relies on.
 
-**Principle.** Registration writes two collections. The order below is chosen so that a failure can leave only a harmless **orphan profile** (a `teacherProfiles` document whose user does not exist) and **never** a *teacher user without a profile* (such a user could be verified, approved and then break). Single-document writes are atomic on a standalone server and are the only atomicity this design relies on.
+**The threat this section removes (RB-1, "account pre-hijacking").** In v0.3 the registrant chose the password and the profile *before* proving control of the mailbox. Anyone could therefore create an unverified account bound to **someone else's email** with credentials they knew; if the mailbox owner followed the unsolicited link, the owner activated an account the attacker could log in to, and could not register that address. v0.4 makes that impossible: **credentials and profile data are accepted only from the holder of a valid verification token**, i.e. from the person who controls the mailbox.
 
-#### New account
+**Principles**
 
-1. Validate and normalise everything; hash the password.
-2. Look the email up (normalised). **Any existing user, in any status, → `409 EMAIL_ALREADY_REGISTERED` and nothing is modified** (see *Email ownership* below).
-3. Pre-generate the user id (`userId = new ObjectId()`) and a verification token.
-4. **Insert `teacherProfiles`** with `userId`. If this fails → `500 INTERNAL_SERVER_ERROR`; nothing exists, nothing to clean.
-5. **Insert `users`** (insert only — never an upsert) with `_id = userId`, `schemaVersion`, and the hashed token. The unique email index is the final duplicate guard.
-   - Duplicate-key error (race) → run *Compensation* → `409 EMAIL_ALREADY_REGISTERED`.
-   - Any other failure → run *Compensation* → `500 INTERNAL_SERVER_ERROR`.
-6. Send the verification email (best effort; failure is logged and does not fail the request), respond `201`.
+1. **No authenticatable user before ownership is proven.** The request step stores only the email, the token's hash and bookkeeping, in `pendingRegistrations` (§6.3a). It never stores a password, a name, a phone number or any profile data — and the request endpoint **rejects** such fields (`unrecognized_key`), so there is nothing to trust and nothing to leak.
+2. **The token is the capability.** It is random (256 bit), stored only as a SHA-256 hash, emailed once, expires after `EMAIL_VERIFICATION_TTL_HOURS` (24 h), is replaced by a resend, and is consumed only by a successful completion. It travels in a `POST` body, never in a `GET` that mutates state.
+3. **Existing accounts are never overwritten or reserved against.** The request step does nothing when *any* user (any status, current or legacy, any letter case) already has the email. Completion is insert-only, and the unique index on `users.email` is the final guard.
+4. **A pending request never reserves an address.** A later request for the same email simply replaces the pending token (invalidating the older link). An expired record is ignored by every operation and overwritten by the next request; the database TTL index only removes dead documents later.
+5. **Registration never logs anyone in.** No session, no `Set-Cookie`, at any step.
 
-#### Compensation (delete the profile written in step 4)
+**Flow**
 
-`deleteOne({ userId })` on `teacherProfiles`, retried up to **2 more times, 100 ms apart**.
+1. *Request* — `POST /auth/teacher/register { email }` → validate and normalise the email → if any user has it: stop (no email, same response) → otherwise create or rotate the pending registration subject to the per-email limits (§4.3 rules) → send the Arabic email (best effort) → `202 { accepted: true }`. The answer is identical for every well-formed email.
+2. *Open the link* — the Frontend page `/verify-email?token=…` reads the token once, removes it from the address bar, and calls `POST /auth/verify-email { token }`. This **checks** the token without consuming it and returns the email, so the form can say whom it is for and an expired link is reported before the person types anything.
+3. *Complete* — `POST /auth/teacher/complete-registration { token, fullName, phone, password, subjects, gradeLevels, yearsOfExperience, bio }`:
+   1. validate and normalise the body (nothing touches the database yet);
+   2. look the token up (`VERIFICATION_TOKEN_INVALID` / `VERIFICATION_TOKEN_EXPIRED`); a token whose email now belongs to a user is `INVALID`;
+   3. policy checks that need the email (the password must not equal the email's local part or the phone's digits);
+   4. hash the password (Argon2id, §2.7);
+   5. pre-generate `userId`; **insert the `teacherProfiles` document**; failure → `500`, nothing exists, **the token is still valid** (safe retry);
+   6. **insert the `users` document** (`role = teacher`, `status = pending_approval`, `emailVerifiedAt = now`, `schemaVersion`); a duplicate-key error (a race, or an account created meanwhile) → *Compensation* → `409 EMAIL_ALREADY_REGISTERED`; any other failure → *Compensation* → `500`, **the token is still valid**;
+   7. **consume the token** by deleting the pending record (conditional on its hash); a failure here is logged (`auth.register.pending_cleanup_failed`, ids only) and does **not** change the response — the record is harmless: its email now belongs to a user, so the token answers `INVALID` and no second account can be created;
+   8. `201 { user }`.
 
-**If the compensating delete itself fails** (or the process dies between steps 4 and 5):
+**Compensation** (delete the profile written in step 3.5): `deleteOne({ userId })` on `teacherProfiles`, retried up to **2 more times, 100 ms apart**. If it fails on every attempt: the client still receives the **original** outcome (`409` or `500`); one event `auth.register.compensation_failed` is logged with the profile id and user id only (no email, name, phone, password or token); the leftover is an **orphan profile** — unreachable through the API, it holds no email, and it blocks nothing (the token is still valid, so a retry creates a fresh user id and profile). The orphan sweeper (T-10) deletes profiles older than 24 hours whose `userId` has no user, and reports (never deletes) a `teacher` user without a profile.
 
-- The client still receives the **original** outcome (`409` or `500`); compensation failure is never turned into a different response.
-- The server logs one structured event `auth.register.compensation_failed` containing the profile id and user id — **no** email, name, phone, password or token.
-- The leftover is an **orphan profile**. It cannot be reached through the API (profiles are only read through their user), it does not block the email (no `users` document exists), and the same email can register again. It holds no name, email or phone (only subjects, grade levels, years of experience, biography), but it is still personal data and must not live forever.
-- **Orphan sweeper (task T-10):** an idempotent operator command (proposed name `npm run maintenance:sweep`) deletes every `teacherProfiles` document that is **older than 24 hours** and whose `userId` has no `users` document. The 24-hour grace is far longer than any in-flight registration. How often it runs is an operations matter and is not specified here. The same command **reports, but never deletes,** any `teacher` user without a profile (expected count: 0), and it also performs the unverified-account expiry below.
+**Concurrency.** Two simultaneous requests for one new email: both may try to insert the pending record; the unique index lets one succeed and the other re-reads and obeys the cooldown, so **one** email is sent. Simultaneous completions with one token: the unique index on `users.email` lets exactly one insert succeed; the others run compensation and answer `409 EMAIL_ALREADY_REGISTERED` (or `400 VERIFICATION_TOKEN_INVALID` if the winner already consumed the token). Simultaneous resends: an optimistic condition on `lastSentAt` allows one rotation.
 
-#### Email ownership: an unverified account is never overwritten — [Decided · D-16, resolves OD-11]
+**Why the old risk is gone — attack analysis**
 
-**Rule.** A registration must never change, replace, delete or re-credential an existing account. In particular an unverified (`pending_verification`) account is **not** overwritten by a later registration with the same email: the later registrant has not proven control of the mailbox. Control of the mailbox is proven only by completing `verify-email` with a token that was sent to that address, and that proof activates the credentials that were set at the registration that issued the token.
+| Attack | Result in v0.4 |
+| --- | --- |
+| Attacker requests registration for the victim's email | Only a pending record exists (email, token hash). No user, no profile, no password: nothing the attacker can log in to or complete. The token is delivered only to the victim's mailbox |
+| Attacker submits a password or profile with the request | Rejected: `unrecognized_key`; never stored |
+| Attacker tries to complete without the token, or guesses one | `VERIFICATION_TOKEN_INVALID`; 256-bit tokens, `20/h/IP` limit, nothing is created |
+| Victim follows the unsolicited link | Sees the form; nothing exists until the victim submits their **own** password and profile — the account then belongs to the mailbox owner |
+| Victim ignores the email | Nothing is created; the pending record expires after 24 h |
+| Attacker re-requests repeatedly so that the victim's link keeps being replaced | Availability nuisance only (no confidentiality or integrity impact): bounded by 60 s between sends, 5 sends per 24 h per email and 5 requests per hour per IP (§2.10). Every link goes to the victim's own mailbox, so the newest email always works; at worst the victim must use that newest one, or wait for the 24 h window to reopen before asking for another |
+| Attacker floods the victim with emails | Same bounds; the email states it can be ignored |
+| Attacker completes while the victim also completes | Whoever holds the token wins; the token exists only in the victim's mailbox |
+| Attacker targets an email that already has an account (any status, legacy included) | The request does nothing; completion answers `409`; the existing document is byte-identical |
 
-Consequences:
+**Residual, accepted:** whoever controls the mailbox controls the registration (the same trust model as any email-verified service). A compromised mailbox is outside this contract; password reset is Sprint 2.
 
-1. Registering an email that already has any account (any status) → `409 EMAIL_ALREADY_REGISTERED`, indistinguishable from the other statuses, nothing modified.
-2. The mailbox owner can always continue through **resend-verification** (public, non-enumerating, §4.3). The Frontend offers it next to the "already registered" message (§7.7).
-3. **Unverified accounts expire.** The sweeper (T-10) removes a `pending_verification` account, and its profile, once `createdAt` is older than `UNVERIFIED_ACCOUNT_TTL_HOURS` (72 h by default, A-12). A squatted address is therefore released automatically, and squatting is bounded by the registration rate limits (§2.10). After the expiry a login with that email answers `401 INVALID_CREDENTIALS` (the account no longer exists) and the user simply registers again.
-4. The sweeper acts only on documents that carry the Sprint 1 marker `schemaVersion` and match `role = teacher`, `status = pending_verification`, `emailVerifiedAt = null`; it never touches other documents (§6.5).
-5. Admin approval is a second barrier: a teacher account is unusable until an administrator reviews its profile.
-
-**Residual risk, stated and accepted for the MVP.** Someone can register another person's email with their own password. If the mailbox owner then verifies *that* account (by following an unsolicited link), the owner holds an account whose password the registrant knows, and cannot recover it until password reset exists (out of scope for Sprint 1). Mitigations in this contract: the Arabic email states clearly that it can be ignored if the recipient did not sign up (§12), the 72-hour expiry, the rate limits, and the admin review. A stronger design — keeping registrations in a separate *pending* store and creating the user only when the mailbox owner verifies, so competing registrations can coexist — is recorded as deferred **OD-19** and is not required now.
-
-*Rejected alternative:* replacing an unverified account on re-registration (the rule in contract v0.2). It changed an existing account on the strength of a claim nobody had proven.
-
-#### Invariants
+**Invariants**
 
 - **I-1** From the moment a `teacher` user document exists, its profile exists.
 - **I-2** At most one user per email (unique index).
-- **I-3** No account's credentials or profile are ever replaced by someone who has not proven control of that email; an unverified account is never modified by a later registration.
-- A teacher without a profile (data corruption) must fail login with `500 INTERNAL_SERVER_ERROR` and a log event `auth.integrity.missing_profile`, never be guessed around.
+- **I-3** No user, no profile and no credential exists for an email until its owner has presented a valid token; nothing an unverified requester sends is ever stored.
+- **I-4** A pending record never blocks, replaces or modifies a user.
 
-#### If production is a replica set (optional, not required)
+**Account enumeration.** Request and resend answer identically for every well-formed email and never reveal whether an account exists. `verify-email` and `complete-registration` answer `INVALID` the same way for an unknown, a used and a superseded token. The only place a registered address is disclosed is `409` on completion, which requires a valid token, i.e. proof of mailbox control. (This resolves OD-12.)
 
-Multi-document transactions work only on a replica set (or sharded cluster); on a standalone server they fail. **If** OD-16 results in a replica-set deployment, the registration service *may* wrap steps 4–5 in one transaction behind the same service function. The compensation path and the sweeper must remain, because development and test run on a standalone server and the non-transactional path must stay covered by tests. Which deployment production uses, and how it is configured, is not decided or assumed here.
-
-**Account enumeration — [Proposed · OD-12]:** registration reveals that an email is taken (`409`) because clarity matters more to teachers than hiding it; this is mitigated by rate limits. Login, resend-verification and verify-email never reveal whether an email exists.
+**Replica sets.** If production is a replica set (OD-16) completion *may* wrap steps 5–7 in one transaction behind the same service function; the compensation path and the sweeper must remain.
 
 ### 2.10 Rate limiting — [Decided structure · D-17; numbers are Assumption A-2]
 
@@ -356,6 +368,7 @@ Exceeding a limit returns `429 RATE_LIMITED` with `details: { retryAfterSeconds 
 | `POST /auth/teacher/register` | 5 requests per hour | — |
 | `POST /auth/login` | **20 failed attempts** (HTTP 401) per 15 minutes. Successes and the 403 status gates are **not** counted | **5 failed attempts** (HTTP 401) per 15 minutes per (email, IP) |
 | `POST /auth/verify-email` | 20 requests per hour | — |
+| `POST /auth/teacher/complete-registration` | 20 requests per hour (each valid attempt hashes a password) | — |
 | `POST /auth/resend-verification` | 5 requests per hour; plus the per-account rules of §4.3 (≥60 s between sends, max 5 per 24 h; silent) | — |
 | `GET /auth/me` | 120 requests per minute (own counter) | — |
 | `POST /auth/logout` | 120 requests per minute (own counter) | — |
@@ -577,91 +590,61 @@ Shared object — **AuthUser** (the only user shape ever returned; see §6.4 for
 
 `teacherProfile` is present only when `role = teacher`; `phone` may be `null` for accounts that never provided one.
 
-### 4.1 `POST /api/v1/auth/teacher/register`
+### 4.1 `POST /api/v1/auth/teacher/register` — request an email verification
 
 | | |
 | --- | --- |
-| **Purpose** | Create a teacher account (`pending_verification`) with a professional profile and send a verification email. Does **not** log the user in. |
+| **Purpose** | Start a teacher registration: prove control of an email address. Creates a *pending registration* and emails a verification link. Creates **no user, no profile and no credential** (§2.9). |
 | **Access** | Public. CSRF/origin check, JSON content type and rate limit apply. |
 | **Auth required** | No session. If the request carries a session cookie it is ignored. |
 | **Cookies** | None set. |
 
-**Request body** (all fields required, no others allowed)
+**Request body** (the only field; **no others allowed** — a password, name, role or any other field is `unrecognized_key`)
 
 | Field | Type | Rules |
 | --- | --- | --- |
-| `fullName` | string | Trim and collapse inner whitespace. 3–100 characters, **at least two words**, only Unicode letters/marks, spaces, `.`, `'`, `-`. |
 | `email` | string | Trim + lowercase. Valid email, ≤ 254 characters. |
-| `phone` | string | E.164: `+` then 8–15 digits, first digit 1–9 (`^\+[1-9]\d{7,14}$`). The Frontend converts local input to E.164 (default dial code: OD-06). Not required to be unique. |
-| `password` | string | 8–128 characters, ≥1 letter and ≥1 digit, not equal to the email local part / phone digits (§2.7). Not trimmed. |
-| `subjects` | string[] | 1–10 items after normalisation; each trimmed/whitespace-collapsed, 2–50 characters, letters/digits/space/`-`/`&`/`+`. Case-insensitive duplicates are removed silently. Free text for now (OD-07). |
-| `gradeLevels` | string[] | 1–13 items, each one of `grade_1` … `grade_12`, `university`. Duplicates removed silently. |
-| `yearsOfExperience` | integer | 0–60. Numeric strings are rejected (`invalid_type`). |
-| `bio` | string | Trimmed, 20–500 characters, plain text (no HTML is ever interpreted; control characters other than newline are rejected). |
 
-**Processing order:** the guard pipeline of §2.11.2 (origin → content type → IP rate limit → body parsing) → strict validation (`parseBody`) → normalise → hash password → look up email (§2.9; **any** existing account → `409`, nothing modified) → pre-generate user id and verification token → insert `teacherProfiles`, **then** `users` (insert only; compensation on failure — §2.9) → send email (best effort; a delivery failure is logged and does **not** fail the request, the user can resend) → respond.
+```json
+{ "email": "ahmed@example.com" }
+```
 
-**Success — `201 Created`**
+**Processing order:** the guard pipeline of §2.11.2 (origin → content type → IP rate limit → body parsing) → strict validation (`parseBody`) → *request step* of §2.9: if **any** user has the email (any status, legacy included, any case) do nothing; otherwise create or rotate the pending registration — only when the per-email limits allow (≥ 60 s since the last send, ≤ 5 sends per 24 h) — and send the Arabic email (best effort; a delivery failure is logged and does not change the response) → respond.
+
+**Success — `202 Accepted`** (identical for every well-formed email, whether or not an account exists, a request is pending, or the limits stopped the send)
 
 ```json
 {
   "success": true,
-  "data": {
-    "user": {
-      "id": "665f1c2e8b3a4d0012a1b2c3",
-      "fullName": "Ahmed Mahmoud Ali",
-      "email": "ahmed@example.com",
-      "phone": "+201012345678",
-      "role": "teacher",
-      "status": "pending_verification",
-      "emailVerified": false,
-      "createdAt": "2026-11-09T18:10:01.269Z",
-      "lastLoginAt": null,
-      "teacherProfile": {
-        "subjects": ["Mathematics", "Physics"],
-        "gradeLevels": ["grade_10", "grade_11", "grade_12"],
-        "yearsOfExperience": 8,
-        "bio": "Secondary-school mathematics teacher focused on exam preparation."
-      }
-    }
-  },
-  "message": "Registration successful. Please check your email to verify your account."
+  "data": { "accepted": true },
+  "message": "If this email can be used for registration, a verification email has been sent."
 }
 ```
 
-`201` always means a **new** account was created; an existing account of any status is never modified (§2.9, D-16).
+The Frontend therefore runs its own 60 s countdown on the resend button and never states that an email *was* sent unconditionally (§7.5).
 
 **Errors**
 
 | HTTP | `error.code` | Condition |
 | --- | --- | --- |
-| 400 | `INVALID_JSON` | Malformed JSON |
-| 400 | `VALIDATION_ERROR` | Any rule above (including unknown keys such as `role`, `status`) |
+| 400 | `INVALID_JSON` / `VALIDATION_ERROR` | Malformed body; invalid email; any other field present (`unrecognized_key`) |
 | 403 | `ORIGIN_NOT_ALLOWED` | Origin check failed |
-| 409 | `EMAIL_ALREADY_REGISTERED` | An account with this email exists in any status (also on a duplicate-key race, §2.9) |
 | 413 | `PAYLOAD_TOO_LARGE` | Body over the auth limit |
 | 415 | `UNSUPPORTED_MEDIA_TYPE` | Wrong content type |
-| 429 | `RATE_LIMITED` | Too many registrations from this IP |
-| 500 | `INTERNAL_SERVER_ERROR` | Unexpected failure (including profile-insert compensation, §2.9) |
+| 429 | `RATE_LIMITED` | Too many requests from this IP |
+| 500 | `INTERNAL_SERVER_ERROR` | Unexpected failure |
 
-Example — duplicate email, `409`:
+There is **no** `409` here: a registered address is not disclosed (§2.9).
 
-```json
-{
-  "success": false,
-  "error": { "code": "EMAIL_ALREADY_REGISTERED", "message": "An account with this email already exists" }
-}
-```
-
-### 4.2 `POST /api/v1/auth/verify-email`
+### 4.2 `POST /api/v1/auth/verify-email` — check the token (does not consume it)
 
 | | |
 | --- | --- |
-| **Purpose** | Confirm ownership of the email using the token from the verification email. Moves `pending_verification` → `pending_approval` (teacher) or `approved` (student, Sprint 3). |
+| **Purpose** | Confirm that the token from the verification email is currently valid and tell the Frontend which email it belongs to, so the registration form can be shown. **Read-only: the token is not consumed and nothing is created.** |
 | **Access** | Public. |
 | **Auth required** | No. Does **not** create a session. |
 
-The email contains `{FRONTEND_URL}/verify-email?token=<token>`. That Frontend page reads the token, removes it from the address bar, and calls this endpoint with `POST` (never a `GET` link that mutates state).
+The email contains `{FRONTEND_URL}/verify-email?token=<token>`. That Frontend page reads the token, removes it from the address bar, keeps it in memory only, and calls this endpoint with `POST` (never a `GET` link that mutates state).
 
 **Request body**
 
@@ -673,15 +656,15 @@ The email contains `{FRONTEND_URL}/verify-email?token=<token>`. That Frontend pa
 { "token": "q3R9mB0nT1vYk7d2Fz4sXw8uLpHcAe6JgN5oIiMtVbE" }
 ```
 
-**Behaviour:** hash the token → find the user by `emailVerification.tokenHash` → if none: `VERIFICATION_TOKEN_INVALID`; if `emailVerification.expiresAt` is in the past: `VERIFICATION_TOKEN_EXPIRED`; otherwise set `emailVerifiedAt = now`, transition status (§2.2), clear the token fields, respond. The token can be used **once**; a second use returns `VERIFICATION_TOKEN_INVALID` (the Frontend text for that code mentions "already used — try logging in").
+**Behaviour:** hash the token → find the pending registration by `tokenHash` → none, **or a user now owns the email**: `VERIFICATION_TOKEN_INVALID`; `expiresAt` not in the future: `VERIFICATION_TOKEN_EXPIRED`; otherwise respond with the email. May be called repeatedly while the token is valid.
 
 **Success — `200 OK`**
 
 ```json
 {
   "success": true,
-  "data": { "email": "ahmed@example.com", "role": "teacher", "status": "pending_approval" },
-  "message": "Email verified successfully"
+  "data": { "email": "ahmed@example.com", "role": "teacher" },
+  "message": "Email verified. Complete your registration."
 }
 ```
 
@@ -689,8 +672,8 @@ The email contains `{FRONTEND_URL}/verify-email?token=<token>`. That Frontend pa
 
 | HTTP | `error.code` | Condition |
 | --- | --- | --- |
-| 400 | `INVALID_JSON` / `VALIDATION_ERROR` | Malformed body or `token` missing / not a string |
-| 400 | `VERIFICATION_TOKEN_INVALID` | Unknown, malformed or already-used token |
+| 400 | `INVALID_JSON` / `VALIDATION_ERROR` | Malformed body or `token` missing / not a string / empty / extra fields |
+| 400 | `VERIFICATION_TOKEN_INVALID` | Unknown, malformed, superseded (a newer link was sent) or already used token |
 | 400 | `VERIFICATION_TOKEN_EXPIRED` | Token older than 24 h |
 | 403 | `ORIGIN_NOT_ALLOWED` | Origin check failed |
 | 415 | `UNSUPPORTED_MEDIA_TYPE` | Wrong content type |
@@ -705,11 +688,11 @@ Example — expired, `400`:
 }
 ```
 
-### 4.3 `POST /api/v1/auth/resend-verification`
+### 4.3 `POST /api/v1/auth/resend-verification` — send a new link
 
 | | |
 | --- | --- |
-| **Purpose** | Send a new verification email to an account that is still `pending_verification`. |
+| **Purpose** | Send a new verification email for an email that has an open (or expired) registration request. It is the same operation as §4.1, with the answer `200`. |
 | **Access** | Public. |
 | **Auth required** | No. |
 
@@ -717,13 +700,13 @@ Example — expired, `400`:
 
 | Field | Type | Rules |
 | --- | --- | --- |
-| `email` | string | Trim + lowercase, valid email, ≤ 254 characters. |
+| `email` | string | Trim + lowercase, valid email, ≤ 254 characters. No other field. |
 
 ```json
 { "email": "ahmed@example.com" }
 ```
 
-**Behaviour (anti-enumeration):** the response is **always** the same `200` for any well-formed email, whether or not an account exists, is already verified, or is inside its cooldown. Only when the email belongs to a `pending_verification` account **and** the per-account limits allow it (≥60 s since the last send, ≤5 sends per 24 h) does the server create a new token (invalidating the previous one) and send an email. The Frontend therefore runs its own 60 s countdown on the button.
+**Behaviour (anti-enumeration):** the response is **always** the same `200` for any well-formed email. The server creates or rotates the pending registration (invalidating the previous token) and sends an email only when **no user has the email** and the per-email limits allow it (≥ 60 s since the last send, ≤ 5 sends per 24 h; the first request counts as the first send). The Frontend runs its own 60 s countdown on the button.
 
 **Success — `200 OK`**
 
@@ -731,20 +714,85 @@ Example — expired, `400`:
 {
   "success": true,
   "data": { "accepted": true },
-  "message": "If this email is awaiting verification, a new verification email has been sent."
+  "message": "If this email can be used for registration, a verification email has been sent."
 }
 ```
-
-Notes: resend is how the owner of a mailbox recovers when registration answers `409` for a not-yet-verified account (§2.9, D-16). An unverified account older than `UNVERIFIED_ACCOUNT_TTL_HOURS` no longer exists, so the same request is then a silent no-op; the user registers again.
 
 **Errors**
 
 | HTTP | `error.code` | Condition |
 | --- | --- | --- |
-| 400 | `INVALID_JSON` / `VALIDATION_ERROR` | Malformed body / invalid email |
+| 400 | `INVALID_JSON` / `VALIDATION_ERROR` | Malformed body / invalid email / extra fields |
 | 403 | `ORIGIN_NOT_ALLOWED` | Origin check failed |
 | 415 | `UNSUPPORTED_MEDIA_TYPE` | Wrong content type |
-| 429 | `RATE_LIMITED` | Per-IP limit exceeded (the per-account limit never produces an error) |
+| 429 | `RATE_LIMITED` | Per-IP limit exceeded (the per-email limit never produces an error) |
+
+### 4.3a `POST /api/v1/auth/teacher/complete-registration` — create the account (new in v0.4)
+
+| | |
+| --- | --- |
+| **Purpose** | Create the final `users` and `teacherProfiles` documents from the teacher's own data, after the mailbox was proven by the token (§2.9). Status becomes `pending_approval`. |
+| **Access** | Public, but only a holder of a valid token can succeed. |
+| **Auth required** | No session. Does **not** create one. |
+| **Cookies** | None set. |
+
+**Request body** (all fields required, no others allowed; the email is **not** a field: it comes from the token)
+
+| Field | Type | Rules |
+| --- | --- | --- |
+| `token` | string | The verification token (non-empty string). |
+| `fullName` | string | Trim and collapse inner whitespace. 3–100 characters, **at least two words**, only Unicode letters/marks, spaces, `.`, `'`, `-`. |
+| `phone` | string | E.164: `+` then 8–15 digits, first digit 1–9 (`^\+[1-9]\d{7,14}$`). Not required to be unique. |
+| `password` | string | 8–128 characters, ≥1 letter and ≥1 digit, not equal to the email's local part / the phone's digits (§2.7). Not trimmed. |
+| `subjects` | string[] | 1–10 items after normalisation; each trimmed/whitespace-collapsed, 2–50 characters, letters/digits/space/`-`/`&`/`+`. Case-insensitive duplicates are removed silently. Free text for now (OD-07). |
+| `gradeLevels` | string[] | 1–13 items, each one of `grade_1` … `grade_12`, `university`. Duplicates removed silently. |
+| `yearsOfExperience` | integer | 0–60. Numeric strings are rejected (`invalid_type`). |
+| `bio` | string | Trimmed, 20–500 characters, plain text (control characters other than newline are rejected). |
+
+**Processing order:** the guard pipeline of §2.11.2 → strict validation → the *completion steps* of §2.9 (token lookup → email-owned check → policy checks → hash → insert profile → insert user → consume token). A validation error never consumes the token.
+
+**Success — `201 Created`**
+
+```json
+{
+  "success": true,
+  "data": {
+    "user": {
+      "id": "665f1c2e8b3a4d0012a1b2c3",
+      "fullName": "Ahmed Mahmoud Ali",
+      "email": "ahmed@example.com",
+      "phone": "+201012345678",
+      "role": "teacher",
+      "status": "pending_approval",
+      "emailVerified": true,
+      "createdAt": "2026-11-09T18:10:01.269Z",
+      "lastLoginAt": null,
+      "teacherProfile": {
+        "subjects": ["Mathematics", "Physics"],
+        "gradeLevels": ["grade_10", "grade_11", "grade_12"],
+        "yearsOfExperience": 8,
+        "bio": "Secondary-school mathematics teacher focused on exam preparation."
+      }
+    }
+  },
+  "message": "Registration completed. Your account is waiting for approval."
+}
+```
+
+`201` always means a **new** account was created; no session is created and no cookie is set. The teacher logs in afterwards (T-9) and lands on the pending-approval screen.
+
+**Errors**
+
+| HTTP | `error.code` | Condition |
+| --- | --- | --- |
+| 400 | `INVALID_JSON` / `VALIDATION_ERROR` | Malformed body; any rule above (including `email`, `role`, `status` or any unknown key: `unrecognized_key`) |
+| 400 | `VERIFICATION_TOKEN_INVALID` | Unknown, superseded, already used, or its email now belongs to a user |
+| 400 | `VERIFICATION_TOKEN_EXPIRED` | Token older than 24 h |
+| 403 | `ORIGIN_NOT_ALLOWED` | Origin check failed |
+| 409 | `EMAIL_ALREADY_REGISTERED` | An account for this email was created meanwhile (race or earlier completion); nothing is modified |
+| 413 / 415 | `PAYLOAD_TOO_LARGE` / `UNSUPPORTED_MEDIA_TYPE` | Transport |
+| 429 | `RATE_LIMITED` | Per-IP limit exceeded |
+| 500 | `INTERNAL_SERVER_ERROR` | Unexpected failure (including a profile or user insert failure, §2.9); **the token stays valid, so the same submission can be retried** |
 
 ### 4.4 `POST /api/v1/auth/login`
 
@@ -920,6 +968,7 @@ Example — `401`:
 | `POST /auth/teacher/register` | ✅ | | — |
 | `POST /auth/verify-email` | ✅ | | — |
 | `POST /auth/resend-verification` | ✅ | | — |
+| `POST /auth/teacher/complete-registration` | ✅ (needs a valid token) | | — |
 | `POST /auth/login` | ✅ | | — |
 | `POST /auth/logout` | ✅ (idempotent) | | — |
 | `GET /auth/me` | | ✅ | any |
@@ -1017,6 +1066,33 @@ Approval state is **not** duplicated here; it is `users.status`.
 
 **Indexes:** `{ tokenHash: 1 }` unique; `{ userId: 1 }`; TTL `{ expiresAt: 1 }` with `expireAfterSeconds: 86400` (**cleanup only** — never used to decide whether a session is valid, §2.6.1).
 
+### 6.3a `pendingRegistrations` (new in v0.4, decision D-21)
+
+An email-ownership challenge that has not been completed. It is **not a user**: it cannot log in, has no password and no profile.
+
+| Field | Type | Required | Notes |
+| --- | --- | :---: | --- |
+| `_id` | ObjectId | ✅ | |
+| `email` | string | ✅ | Lowercased, ≤254. **Unique index.** At most one open request per email |
+| `role` | enum | ✅ | `teacher` (the student flow arrives in Sprint 3) |
+| `tokenHash` | string | ✅ | SHA-256 hex of the emailed token. **Unique index.** `select: false`. Never returned |
+| `expiresAt` | Date | ✅ | `now + EMAIL_VERIFICATION_TTL_HOURS` when the token is issued. **Authoritative:** compared with the server clock on every use; the TTL index only deletes dead documents |
+| `lastSentAt` | Date | ✅ | For the 60 s cooldown |
+| `sendCount` | number | ✅ | Sends inside the current 24 h window (the first send counts) |
+| `windowStartedAt` | Date | ✅ | Start of the 24 h window |
+| `schemaVersion` | number | ✅ | Always `1`. Every update and delete is restricted to documents that carry it (§6.5). **Never returned** |
+| `createdAt`, `updatedAt` | Date | ✅ | Automatic |
+
+There is **deliberately no** `passwordHash`, `fullName`, `phone`, profile field or user reference (I-3).
+
+**Indexes** (all created only by `db:ensure-indexes`, §6.5 R-DB4)
+
+| Index | Options | Purpose |
+| --- | --- | --- |
+| `{ email: 1 }` | **unique** | One open request per email; race-safe create |
+| `{ tokenHash: 1 }` | **unique** | Token lookup; no two requests share a token |
+| `{ expiresAt: 1 }` | TTL `expireAfterSeconds: 86400` | **Cleanup only**; never used to decide validity |
+
 ### 6.4 Fields that must never reach the Frontend
 
 | Source | Never returned |
@@ -1024,6 +1100,7 @@ Approval state is **not** duplicated here; it is `users.status`.
 | `users` | `passwordHash`, `passwordChangedAt`, `emailVerification.*` (token hash, expiry, counters), `statusChangedBy`, `statusChangedAt`, `statusReason` (except as `details.reason` in the `ACCOUNT_REJECTED` / `ACCOUNT_SUSPENDED` login/me error), `schemaVersion`, `updatedAt`, `__v`, `_id` (exposed as `id`) |
 | `teacherProfiles` | `_id`, `userId`, `schemaVersion`, `updatedAt`, `__v` (the profile is returned only as the nested `teacherProfile` summary) |
 | `sessions` | the whole document: `tokenHash`, `ip`, `userAgent`, expiry fields |
+| `pendingRegistrations` | the whole document: `tokenHash`, `schemaVersion`, expiry and counters (the email is shown to the holder of the token only, by `verify-email`) |
 | anywhere | the raw session token, the raw verification token (it exists only in the email), password hashes and plaintext passwords, stack traces, database error text |
 
 Rules: responses are produced by an explicit **allow-list mapper** (`toAuthUser`), never by serialising a Mongoose document; sensitive schema paths use `select: false`; `phone` and `email` are returned only to the account owner.
@@ -1069,9 +1146,20 @@ export type GradeLevel =
   | `grade_${1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12}`
   | "university";
 
+/** POST /auth/teacher/register — the ONLY field (§4.1). */
 export interface RegisterTeacherRequest {
-  fullName: string;
   email: string;
+}
+
+/** data of register (202) and resend-verification (200): always { accepted: true } (§4.1, §4.3). */
+export interface RegisterTeacherResponse {
+  accepted: boolean;
+}
+
+/** POST /auth/teacher/complete-registration (§4.3a). The email is not a field: it comes from the token. */
+export interface CompleteTeacherRegistrationRequest {
+  token: string;
+  fullName: string;
   phone: string; // E.164, e.g. "+201012345678"
   password: string;
   subjects: string[];
@@ -1079,6 +1167,7 @@ export interface RegisterTeacherRequest {
   yearsOfExperience: number; // integer 0–60
   bio: string; // 20–500 chars, plain text
 }
+// data of complete-registration (201) is AuthResponse: status "pending_approval", emailVerified true.
 
 export interface LoginRequest {
   email: string;
@@ -1118,13 +1207,13 @@ export interface AuthResponse {
   user: AuthUser;
 }
 
+/** data of verify-email (§4.2): the email the token was sent to. The token is NOT consumed. */
 export interface VerifyEmailResponse {
   email: string;
-  role: UserRole;
-  status: AccountStatus;
+  role: "teacher";
 }
 
-/** `data` of the resend-verification response (§4.3): always `{ accepted: true }`. */
+/** `data` of the resend-verification response (§4.3): always `{ accepted: true }` (same shape as `RegisterTeacherResponse`). */
 export interface ResendVerificationResponse {
   accepted: boolean;
 }
@@ -1203,9 +1292,9 @@ Proposed Frontend routes (names are part of the contract so emails and redirects
 | Route | Purpose | Who may see it |
 | --- | --- | --- |
 | `/login` | Login form | Anyone; authenticated users are redirected to their home |
-| `/register/teacher` | Teacher registration form | Anyone not authenticated |
+| `/register/teacher` | Teacher registration, step 1: **email form only** (v0.4) | Anyone not authenticated |
 | `/register/teacher/check-email` | "Check your email" after registration (receives the email from router state) | Anyone |
-| `/verify-email` | Landing page for the emailed link (`?token=`) | Anyone |
+| `/verify-email` | Landing page for the emailed link (`?token=`): checks the token, then shows the **complete-registration form** (v0.4) | Anyone |
 | `/teacher/pending-approval` | Waiting-for-approval screen | `teacher` + `pending_approval` |
 | `/teacher` | Teacher home (placeholder in Sprint 1) | `teacher` + `approved` |
 | `/admin`, `/student` | Role homes (placeholders; real content in later sprints) | `admin` / `student` + `approved` |
@@ -1232,13 +1321,26 @@ Proposed Frontend routes (names are part of the contract so emails and redirects
 | Authenticated user opens a route of another role | Redirect to own home |
 | `approved` teacher opens `/teacher/pending-approval` | Redirect to `/teacher` |
 
+### 7.4a Email-first registration screens (v0.4)
+
+| Route | Content | States |
+| --- | --- | --- |
+| `/register/teacher` | **Email form only** (one field). No password, no profile fields | idle, submitting, field error (Arabic), rate limited (countdown), network error |
+| `/register/teacher/check-email` | "Check your email" with the address held in memory only, and the resend button (60 s countdown, starts cooling) | the address unknown after a reload → asks for it |
+| `/verify-email?token=…` | Reads the token once, removes it from the address bar (`history.replaceState`), calls `POST /auth/verify-email`; on success shows the **complete registration form** for the email returned (read-only, `dir="ltr"`) | `loading`, `form`, `submitting`, `field errors`, `done` (pending approval), `expired` (+ resend form), `invalid` (+ link to start again and to login), `exists` (`409`: "log in"), `rate limited`, `network` |
+
+The complete-registration form holds: full name, phone, password, password confirmation, subjects, grade levels, years of experience, biography. The token is kept **in memory only** (never in `localStorage`, `sessionStorage`, a cookie, a URL or a log); a reload loses it and the person opens the emailed link again. On `201` the page shows the pending-approval message and a link to `/login`; it does **not** pretend the person is logged in.
+
 ### 7.5 Status screens (Arabic copy is a suggestion for the designers)
 
 | UI | Shown when | Content |
 | --- | --- | --- |
-| **Check your email** (`/register/teacher/check-email`) | After `201` from register | "تم إنشاء حسابك. أرسلنا رابط التفعيل إلى `{email}`." + "إعادة إرسال" button (60 s countdown) |
-| **Pending verification notice** (on `/login`) | `403 EMAIL_NOT_VERIFIED` | "لم يتم تفعيل بريدك الإلكتروني بعد." + resend button using the email just typed |
-| **Verify result** (`/verify-email`) | Landing page | `loading` while calling; success → "تم تفعيل بريدك. حسابك الآن قيد مراجعة الإدارة." with a "تسجيل الدخول" link; `VERIFICATION_TOKEN_EXPIRED` → "انتهت صلاحية الرابط" + resend form (asks for the email); `VERIFICATION_TOKEN_INVALID` → "الرابط غير صالح أو سبق استخدامه. إن فعّلت بريدك من قبل فسجّل الدخول." |
+| **Request your link** (`/register/teacher`) | Start of registration | One field: "البريد الإلكتروني" and "إرسال رابط التفعيل". Text: "سنرسل إلى بريدك رابطًا لإكمال التسجيل." |
+| **Check your email** (`/register/teacher/check-email`) | After `202` from register | "تحقق من بريدك الإلكتروني. إن كان بإمكان استخدام `{email}` للتسجيل فقد أرسلنا إليه رابطًا لإكمال التسجيل. إن كان لديك حساب فسجّل الدخول." + "إعادة إرسال" button (60 s countdown). Never states unconditionally that an email was sent |
+| **Verify and complete** (`/verify-email`) | Landing page | `loading` while checking; success → "تم التحقق من بريدك `{email}`. أكمل بياناتك لإنشاء حسابك." + the form; `VERIFICATION_TOKEN_EXPIRED` → "انتهت صلاحية الرابط" + a form asking for the email to request a new link; `VERIFICATION_TOKEN_INVALID` → "الرابط غير صالح أو سبق استخدامه. اطلب رابطًا جديدًا، أو سجّل الدخول إن كان لديك حساب." |
+| **Registration done** (`/verify-email`, after `201`) | Completion succeeded | "تم إنشاء حسابك. حسابك الآن قيد مراجعة الإدارة. يمكنك تسجيل الدخول لمتابعة حالة طلبك." + "تسجيل الدخول" link |
+| **Already registered** (`409` on completion) | An account exists for the email | "لديك حساب بهذا البريد بالفعل. سجّل الدخول." |
+| **Pending verification notice** (on `/login`) | `403 EMAIL_NOT_VERIFIED` (students and legacy data only; teachers are never in this state) | "لم يتم تفعيل بريدك الإلكتروني بعد." |
 | **Pending approval** (`/teacher/pending-approval`) | `teacher` + `pending_approval` | "حسابك قيد مراجعة الإدارة. سنتيح لك الميزات فور الموافقة." + a "تحديث الحالة" button (calls `GET /auth/me`) + logout |
 | **Rejected notice** (on `/login`) | `403 ACCOUNT_REJECTED` | "لم تتم الموافقة على طلب انضمامك." + `details.reason` if not `null` + support contact. No re-apply action until OD-08 is decided. |
 | **Suspended notice** (on `/login`) | `403 ACCOUNT_SUSPENDED` | "تم إيقاف حسابك مؤقتًا." + reason if present + support contact |
@@ -1275,54 +1377,78 @@ Security notes for the Frontend: render `fullName`, `bio` and `subjects` as text
 
 Each item must become an automated test (Supertest + Vitest) unless marked **[manual]**. "DB" means an assertion on the stored document. Auth tests need a database: they run **only** against the dedicated local database `alnajah_test` (§6.5, D-18; the guard is task T-12) and never against `alnajah_dev`.
 
-### 8.1 Teacher registration
+### 8.1 Registration request (v0.4)
 
-- **AC-REG-01 Success.** *Given* a valid body, *when* `POST /auth/teacher/register`, *then* `201`; response has `user.role = "teacher"`, `status = "pending_verification"`, `emailVerified = false`, the profile fields, and **no** `Set-Cookie`. DB: one `users` and one `teacherProfiles` document linked by `userId`; a verification email was handed to the mailer; response contains none of `passwordHash`, `emailVerification`, `_id`.
-- **AC-REG-02 Password storage.** The stored `passwordHash` is an Argon2id string (starts with `$argon2id$`), does not contain the plaintext, and two registrations with the same password produce different hashes.
-- **AC-REG-03 Normalisation.** Email `"  Ahmed@Example.COM "` is stored as `ahmed@example.com`; duplicate `subjects` (case-insensitive) and `gradeLevels` are stored once; names are whitespace-collapsed.
-- **AC-REG-04 Duplicate email.** *Given* a user in **any** status (including `pending_verification`) and a legacy document, *when* registering the same email (any letter case), *then* `409 EMAIL_ALREADY_REGISTERED`, no new documents are created and the existing document is byte-identical afterwards.
-- **AC-REG-05 Duplicate under concurrency.** Two simultaneous registrations with the same new email produce exactly one `201` and one `409`; exactly one user exists.
-- **AC-REG-06 An unverified account is never overwritten (§2.9, D-16).** *Given* a `pending_verification` account A (password P1, profile X), *when* the same email registers again with a different password P2, name and profile, *then* `409 EMAIL_ALREADY_REGISTERED` and A is **byte-identical** afterwards (password hash, profile, verification token hash and expiry, `createdAt`); no second user and no second profile exist.
-- **AC-REG-06b Ownership is proven only by verification.** After the rejected re-registration of AC-REG-06: the token issued to A still verifies A (`200`); P1 → `403 EMAIL_NOT_VERIFIED` before verification and logs in after it; P2 → `401 INVALID_CREDENTIALS` throughout.
-- **AC-REG-07 Invalid fields.** Each case below returns `400 VALIDATION_ERROR` with an issue whose `path` and `code` are as listed, and creates nothing:
+- **AC-REG-01 Success.** *Given* a valid `{ email }`, *when* `POST /auth/teacher/register`, *then* `202 { accepted: true }` and **no** `Set-Cookie`. DB: exactly one `pendingRegistrations` document (`email`, a SHA-256 `tokenHash`, `expiresAt`, `lastSentAt`, `sendCount = 1`, `windowStartedAt`, `schemaVersion = 1`); **no** `users`, **no** `teacherProfiles`, **no** `sessions`; one verification email was handed to the mailer; the response contains none of the token, its hash or any user field.
+- **AC-REG-02 Normalisation.** `"  Ahmed@Example.COM "` is stored as `ahmed@example.com`.
+- **AC-REG-03 Generic answer (enumeration).** The status, headers and body are byte-identical for: a new email, an email with an open request (inside its cooldown), and an email of an existing user in **every** status and of a legacy document (any letter case). For the last group no email is sent, nothing is created, and the existing document is byte-identical afterwards.
+- **AC-REG-04 Per-email limits.** A second request within 60 s answers `202` and sends nothing; the 6th send within 24 h sends nothing; after 24 h the window reopens; a send after 60 s replaces the token (the older link stops working).
+- **AC-REG-05 Concurrency.** Several simultaneous requests for one new email produce exactly one pending document and exactly one email.
+- **AC-REG-06 Validation.** `email` missing → `required`; `"not-an-email"` → `invalid_email`; 255 characters → `too_long`; **any other field** — `password`, `fullName`, `phone`, `role`, `status`, … — → `400 VALIDATION_ERROR` with `unrecognized_key` at that key, and **nothing is created or stored** (a password sent here is never persisted or logged).
+- **AC-REG-07 Transport rules.** Wrong `Content-Type` → `415`; `Origin: http://evil.example` → `403 ORIGIN_NOT_ALLOWED`; malformed JSON → `400 INVALID_JSON`; the 6th request from one IP within an hour → `429 RATE_LIMITED` with `details.retryAfterSeconds`.
+- **AC-REG-08 Mail failure.** If the mailer throws, the response is still `202` and the failure is logged without the token, the address or the link; a later resend recovers.
+- **AC-REG-09 A pending request never reserves an address.** After `expiresAt`, a new request for the same email succeeds (a new token replaces the record) and the old token answers `VERIFICATION_TOKEN_EXPIRED` or `INVALID`; a user is never blocked, replaced or modified by a pending record.
+- **AC-REG-10 Failure of the pending write.** If the pending insert fails for a non-duplicate reason the response is `500`, nothing exists and nothing is sent; a duplicate-key error (race) is handled as "an open request exists".
+- **AC-REG-12 Orphan sweeper (T-10).** *Given* an orphan profile older than 24 h, one younger than 24 h, and a profile with a user: the command deletes only the first; running it twice is harmless; a `teacher` user without a profile is **reported and not deleted**; output contains counts and ids only.
+- **AC-REG-13 Corrupted teacher.** A `teacher` user with no profile that logs in with the correct password → `500 INTERNAL_SERVER_ERROR` and a log event `auth.integrity.missing_profile`; no session is created.
+- **AC-REG-14 Cleanup is only cleanup.** The TTL index on `pendingRegistrations.expiresAt` exists with `expireAfterSeconds: 86400` and is not used to decide validity: an expired document that still exists answers `VERIFICATION_TOKEN_EXPIRED`.
+
+### 8.2 Email verification check (v0.4)
+
+- **AC-VER-01 Success.** *Given* an open request and its token, `POST /auth/verify-email` → `200 { email, role: "teacher" }`; no `Set-Cookie`; the database is **byte-identical** afterwards (the token is not consumed) and the same call succeeds again.
+- **AC-VER-02 Invalid.** A random 43-character string, a malformed string, a very long string, a token superseded by a newer link, the stored hash presented as a token, and a token whose email now belongs to a user → `400 VERIFICATION_TOKEN_INVALID`, no change.
+- **AC-VER-03 Expired.** A token whose `expiresAt` is not in the future (boundary: valid 1 ms before, expired at the instant) → `400 VERIFICATION_TOKEN_EXPIRED`, no change.
+- **AC-VER-04 Validation.** Missing / non-string / empty `token`, or any extra field → `400 VALIDATION_ERROR`.
+- **AC-VER-05 Token storage.** The stored value is the SHA-256 of the emailed token, never the token; the raw token is in no document, response or log line.
+- **AC-VER-06 Never by GET.** `GET /auth/verify-email` (with or without `?token=`, with a method-override header) → `404 NOT_FOUND`, no change; a token in the query string of the `POST` is ignored.
+- **AC-VER-07 No session.** Nothing in verification creates a session or a cookie.
+- **AC-VER-08 Resend.** For an email with an open request the endpoint answers `200`, a new email is sent after the cooldown, the old token stops working and the new one works; the `200` is byte-identical for an unknown email, an email of an existing user and an open request; no email for the first two; a second resend within 60 s sends none; the 6th send within 24 h sends none; the 6th request from one IP within an hour → `429`; simultaneous resends send one email; the email attempt is not awaited (the response does not wait for the mailer).
+
+### 8.2b Completion (v0.4)
+
+- **AC-CMP-01 Success.** *Given* a valid token and a valid body, `201`; `user.role = "teacher"`, `status = "pending_approval"`, `emailVerified = true`, the profile fields; **no** `Set-Cookie`, no session. DB: one `users` and one `teacherProfiles` document linked by `userId`; the pending record is deleted; `emailVerifiedAt` is set; the response contains none of `passwordHash`, `emailVerification`, `_id`, the token or its hash.
+- **AC-CMP-02 Credentials come from the completer.** The stored `passwordHash` is an Argon2id string of the password **submitted at completion**, does not contain the plaintext, and two completions with the same password produce different hashes; `email` is taken from the token, never from the body.
+- **AC-CMP-03 Normalisation.** Names are whitespace-collapsed, `subjects` (case-insensitive) and `gradeLevels` are stored once; the email is the lower-cased one of the token.
+- **AC-CMP-04 Invalid fields** (each returns `400 VALIDATION_ERROR` with the listed `path` and `code`, creates nothing and **does not consume the token**):
 
   | Input | `path` | `code` |
   | --- | --- | --- |
+  | `token` missing | `token` | `required` |
   | `fullName` missing | `fullName` | `required` |
   | `fullName` one word / 2 chars / 101 chars / contains digits | `fullName` | `invalid_format` / `too_short` / `too_long` / `invalid_format` |
-  | `email` = `"not-an-email"` | `email` | `invalid_email` |
   | `phone` = `"0101234567"` (no `+`) | `phone` | `invalid_phone` |
   | `password` = `"short1"` / `"allletters"` / 129 chars | `password` | `too_short` / `weak_password` / `too_long` |
+  | `password` equal to the email's local part | `password` | `weak_password` |
   | `subjects` = `[]` / 11 items | `subjects` | `too_few_items` / `too_many_items` |
   | `gradeLevels` contains `"grade_13"` | `gradeLevels.0` | `invalid_enum` |
   | `yearsOfExperience` = `-1` / `61` / `"5"` / `2.5` | `yearsOfExperience` | `out_of_range` / `out_of_range` / `invalid_type` / `invalid_type` |
   | `bio` 19 chars / 501 chars | `bio` | `too_short` / `too_long` |
+  | `email`, `role`, `status` or any unknown key | that key | `unrecognized_key` |
 
-- **AC-REG-08 Privilege fields rejected.** A body that adds `"role": "admin"` or `"status": "approved"` returns `400 VALIDATION_ERROR` (`unrecognized_key`) and creates nothing.
-- **AC-REG-09 Transport rules.** Wrong `Content-Type` → `415`; `Origin: http://evil.example` → `403 ORIGIN_NOT_ALLOWED`; malformed JSON → `400 INVALID_JSON`; the 6th registration from one IP within an hour → `429 RATE_LIMITED` with `details.retryAfterSeconds`.
-- **AC-REG-10 Failure handling without transactions (§2.9).** All four run against the standalone test database with fault injection:
-  - **(a)** the profile insert fails → `500 INTERNAL_SERVER_ERROR`; no profile and no user exist; no email is handed to the mailer.
-  - **(b)** the profile insert succeeds and the user insert fails for a non-duplicate reason → the compensating delete runs, response `500`, no profile and no user remain.
-  - **(c)** same as (b) **and** the compensating delete fails on all three attempts → the response is still `500` (the original outcome), exactly one `auth.register.compensation_failed` event is logged containing the profile id and user id and **none** of email, name, phone, password or token; an orphan profile (no user) remains; registering the same email again succeeds with `201`; login with that email fails with `401 INVALID_CREDENTIALS`.
-  - **(d)** a duplicate-key error on the user insert (race) → the compensating delete runs and the response is `409 EMAIL_ALREADY_REGISTERED`; no extra profile remains.
-  - In every case invariant I-1 holds: no `teacher` user exists without a profile.
-- **AC-REG-11 Mail failure.** If the mailer throws, registration still returns `201` and the failure is logged without the token.
-- **AC-REG-12 Orphan sweeper (T-10).** *Given* an orphan profile older than 24 h, one younger than 24 h, and a profile with a user: the command deletes only the first; running it twice is harmless (second run deletes nothing); a `teacher` user without a profile is **reported and not deleted**; output contains counts and ids only.
-- **AC-REG-13 Corrupted teacher.** A `teacher` user with no profile that logs in with the correct password → `500 INTERNAL_SERVER_ERROR` and a log event `auth.integrity.missing_profile`; no session is created.
+- **AC-CMP-05 Token errors.** Unknown / used / superseded token → `400 VERIFICATION_TOKEN_INVALID`; expired → `400 VERIFICATION_TOKEN_EXPIRED`; nothing is created, nothing is hashed (the hasher is not called for a bad token or a bad body).
+- **AC-CMP-06 Single use.** After a success the same token answers `INVALID` on both `verify-email` and `complete-registration`; a second completion creates nothing.
+- **AC-CMP-07 Concurrency.** N simultaneous completions with one token produce exactly one `201`; every other answer is `409 EMAIL_ALREADY_REGISTERED` or `400 VERIFICATION_TOKEN_INVALID`; exactly one user and one profile exist.
+- **AC-CMP-08 Existing account.** When a user (any status, or a legacy document, any case) owns the email, completion answers `409 EMAIL_ALREADY_REGISTERED` (or `INVALID` when the token is checked first), creates nothing and leaves the existing document byte-identical.
+- **AC-CMP-09 Failure handling without transactions (§2.9).** With fault injection on the standalone test database:
+  - **(a)** the profile insert fails → `500`; no profile, no user; **the same token then completes successfully**;
+  - **(b)** the user insert fails for a non-duplicate reason → the compensating delete runs, `500`, no profile and no user remain; **the same token then completes successfully**;
+  - **(c)** as (b) and the compensating delete fails on all three attempts → still `500`, exactly one `auth.register.compensation_failed` event with the profile id and user id and **none** of email, name, phone, password or token; an orphan profile remains; the same token then completes successfully (a fresh user id and profile);
+  - **(d)** a duplicate-key error on the user insert → compensation runs, `409`, no extra profile;
+  - **(e)** the pending-record deletion fails after the user was created → still `201`; the token then answers `INVALID` and no second user can be created.
+  In every case invariant I-1 holds.
+- **AC-CMP-10 Transport rules.** Wrong `Content-Type` → `415`; foreign `Origin` → `403`; malformed JSON → `400`; a body over 16 KB → `413`; the 21st request from one IP within an hour → `429`.
+- **AC-CMP-11 Sensitive data.** No response, header or log line contains a password, a token, its hash, a verification link or a cookie; log events carry ids and class names only.
 
-- **AC-REG-14 Unverified accounts expire (T-10).** With `UNVERIFIED_ACCOUNT_TTL_HOURS = 72` and an injected clock: a `pending_verification` account with `createdAt` older than 72 h is removed together with its profile; one younger than 72 h, a verified account, an account in any other status, and any document without `schemaVersion` are untouched; running the sweep twice is harmless; output contains counts and ids only.
-- **AC-REG-15 The address is released.** After the expiry of AC-REG-14, registering the same email → `201`, and the old verification token → `400 VERIFICATION_TOKEN_INVALID`.
+### 8.2c RB-1 — attack criteria (the proof that the blocker is resolved)
 
-### 8.2 Email verification
-
-- **AC-VER-01 Success.** *Given* a `pending_verification` teacher with a valid token, *when* `POST /auth/verify-email`, *then* `200` with `status = "pending_approval"`; DB: `emailVerifiedAt` set, `emailVerification.tokenHash` cleared, status changed; no `Set-Cookie`.
-- **AC-VER-02 Single use.** Submitting the same token again → `400 VERIFICATION_TOKEN_INVALID`.
-- **AC-VER-03 Expired.** *Given* a token whose `expiresAt` is in the past, *then* `400 VERIFICATION_TOKEN_EXPIRED`, status unchanged.
-- **AC-VER-04 Invalid.** Random 43-character string, malformed string, or a token from a superseded resend → `400 VERIFICATION_TOKEN_INVALID`. Missing/non-string `token` → `400 VALIDATION_ERROR`.
-- **AC-VER-05 Token storage.** The stored value is the SHA-256 of the emailed token, never the token itself.
-- **AC-VER-06 Resend.** For a `pending_verification` account the endpoint returns `200`, a new email is sent, the old token stops working and the new one works.
-- **AC-VER-07 Resend is non-enumerating.** The `200` body is byte-identical for an unknown email, a verified account and a pending account; no email is sent for the first two.
-- **AC-VER-08 Resend cooldown.** A second resend within 60 s still returns `200` but sends no email; the 6th send within 24 h sends none; the 6th request from one IP within an hour → `429`.
+- **AC-RB1-01 Attacker requests the victim's email.** After the request: no `users` document, no `teacherProfiles` document and no `sessions` document exists for that email; the only stored data is the pending record (email, token hash, bookkeeping); the response is the generic `202`.
+- **AC-RB1-02 The attacker cannot choose credentials in advance.** The request endpoint rejects `password` and every profile field (`unrecognized_key`) and stores none of them; a password the attacker typed anywhere before verification is not in the database (scan of every collection) and not in any log.
+- **AC-RB1-03 No authenticatable account.** Until completion, the attacker's chosen email has no user: the credentials the attacker would try (any password) cannot log in (`401 INVALID_CREDENTIALS` once T-9 exists; today: no user document exists to authenticate).
+- **AC-RB1-04 The attacker cannot complete.** Completing with a guessed, an old or a missing token → `INVALID`/`VALIDATION_ERROR`, nothing created.
+- **AC-RB1-05 The victim sets their own credentials.** The victim opens the emailed link, the check returns the victim's email, the victim completes with their own password and profile → `201`; the stored hash verifies the **victim's** password and does **not** verify any password the attacker used anywhere; the profile is the victim's.
+- **AC-RB1-06 The attacker cannot take the address afterwards.** After the victim's completion, a new request by the attacker for the same email is a no-op (generic `202`, no email, no change); completion with any token answers `INVALID`/`409`.
+- **AC-RB1-07 The attacker cannot overwrite or reserve.** A pending record never changes or blocks an existing user; an expired record is overwritten by the next request; a rotation invalidates the old token but never creates a user.
+- **AC-RB1-08 Griefing is bounded and cannot lock the victim out.** An attacker re-requesting for the victim's email cannot make the server send more than 5 emails per 24 h to it, nor more than 1 per 60 s, nor accept more than 5 requests per hour from one IP; all links go to the victim's mailbox and the newest one completes the registration for the victim.
 
 ### 8.3 Login and logout
 
@@ -1567,9 +1693,10 @@ The contract and the code now differ in exactly two places. Both are small and h
 | **T-6** | `PasswordHasher` with `argon2@0.45.2` pinned exactly. **Adding this one package is authorised by D-14, for this task only** | ready — first step AC-PWD-01 | D-14 | AC-PWD-01 … 11 |
 | **T-7** | Session service (injected clock, `isFrontendInitiated`), `requireAuth` / `requireRole` / `requireApproved` | ready | T-5 (model) | AC-SES-*, AC-RBAC-*, AC-ME-*, AC-DEV-02 |
 | **T-14** | Arabic verification email template (HTML RTL + plain text + subject), provider-independent (§12) | ready | T-4 | AC-LANG-03 |
-| **T-8** | Teacher registration, email verification, resend (§2.9, §4.1–4.3) | ready after its prerequisites | T-1b, T-2, T-4, T-5, T-6, T-7, T-14; confirm OD-12 at review | AC-REG-*, AC-VER-* |
+| **T-8** | Teacher registration, email verification, resend — **v0.3 design, superseded** (built in S1-UNIFIED-02; RB-1) | superseded by T-8b | T-1b, T-2, T-4, T-5, T-6, T-7, T-14 | — |
+| **T-8b** | **Email-first registration (v0.4, RB-1):** `pendingRegistrations` model + indexes, `register` (request), `verify-email` (check), `resend-verification`, `complete-registration`, Frontend flow, local mail outbox (§2.9, §4.1–4.3a, §6.3a, §7) | ready | T-5, T-6, T-7, T-14; D-21 | AC-REG-*, AC-VER-*, AC-CMP-*, AC-RB1-* |
 | **T-9** | Login, logout, me (§4.4–4.6); mounts the email-level limiter | ready after its prerequisites | T-3, F-5, T-6, T-7; confirm OD-18 at review | AC-LOG-*, AC-ME-*, AC-CSRF-09/12 |
-| **T-10** | Sweeper: orphan profiles and unverified-account expiry; integrity report (§2.9) | ready after T-5 | T-1b, T-5 | AC-REG-12, 14, 15 |
+| **T-10** | Sweeper: orphan profiles (and `pending_verification` users of the student flow / legacy data); integrity report (§2.9) | ready after T-5 | T-1b, T-5 | AC-REG-12 |
 | **T-11** | Admin bootstrap CLI (§2.8) | **Sprint 2** | OD-09b | verified in Sprint 2 |
 | **T-12** | Test-database guard (done) and user/session fixtures | ◐ guard done; fixtures ready after T-5 | T-5 | `tests/test-db.test.ts` |
 | **T-13** | Frontend: types, client, endpoint wrappers, message catalogue (done); `AuthProvider`/`useAuth`, route guards and the pages of §7.4 | ◐ done / ready | F-6; confirm OD-06, OD-07 before the forms; end-to-end needs T-8/T-9; OD-20 for automated Frontend tests | AC-MAN-01 … 03, AC-LANG-01, 02, 04, 05, AC-CSRF-13 |
@@ -1607,7 +1734,7 @@ This section separates three different things. They must not be confused:
 | D-5 | CSRF layers, the Origin/Referer decision table, and the safe-method rules | §2.11 |
 | D-6 | CORS: one exact origin, credentials on, never `*` | §2.12 |
 | D-7 | Success/error envelope and existing error codes stay compatible; new codes only add | §3 |
-| D-8 | Emails are lowercased and unique; verification tokens are random, stored hashed, single-use, and submitted by `POST` | §2.5, §4.2, §6.1 |
+| D-8 | Emails are lowercased and unique; verification tokens are random, stored hashed, single-use, and submitted by `POST` (v0.4: the token lives in `pendingRegistrations`, §6.3a) | §2.5, §4.2, §6.3a |
 | D-9 | No database transaction is assumed; write order, compensation, and the orphan sweeper | §2.9 |
 | D-10 | Login never reveals which emails exist and reveals the account status only after the password is proven | §2.7, §4.4 |
 | D-11 | Responses are built by an allow-list mapper; the listed fields never reach the Frontend | §6.4 |
@@ -1615,18 +1742,19 @@ This section separates three different things. They must not be confused:
 | **D-13** | **MongoDB-backed opaque server-side sessions; no JWT in the MVP** (owner, resolves OD-01) | §2.3 |
 | **D-14** | **Argon2id via the `argon2` package pinned to 0.45.2**, OWASP minimum parameters, NFKC normalisation, the `PasswordHasher` interface (owner, resolves OD-02) | §2.7 |
 | **D-15** | **Initial admin by a secure CLI script in Sprint 2; public admin registration prohibited** (owner, resolves the direction of OD-09) | §2.8 |
-| **D-16** | **An unverified account is never overwritten**; email ownership is proven only by `verify-email`; unverified accounts expire (resolves OD-11) | §2.9 |
+| **D-16** | **An unverified account is never overwritten**; email ownership is proven only by a token (resolves OD-11). *Superseded for teachers by D-21: unverified accounts no longer exist* | §2.9 |
 | **D-17** | Two rate-limit classes (IP-level before body parsing, email-level after) and the normative pipeline order (resolves C-1, C-3) | §2.10, §2.11.2 |
 | **D-18** | Existing-data and database-safety rules for the pre-existing `alnajah_dev.users`; automated tests use only `alnajah_test` (owner, resolves OD-17) | §6.5 |
 | **D-19** | Arabic-only product: Arabic UI, full RTL, Cairo, Arabic validation messages, emails, notifications and dashboards; English identifiers | §12 |
 | **D-20** | Local topology: direct CORS by default, optional same-origin dev proxy under constraints, `TRUST_PROXY` rules, client sends `Content-Type` only with a body (resolves C-2, C-6, C-7) | §2.11.5, §2.14 |
+| **D-21** | **Email-first registration** (owner, S1-UNIFIED-03, **resolves RB-1 and OD-19**): the request step stores only the email and a hashed token; the user, profile and password are created only by `complete-registration` from the holder of a valid token; the request endpoint answers identically for every email (also resolves OD-12) | §2.9, §4.1–4.3a, §6.3a |
 
 ### 11.2 Assumptions (tunable defaults)
 
 | ID | Assumed value | Where |
 | --- | --- | --- |
 | A-1 | Lifetimes: verification token 24 h; session idle 7 days; absolute 30 days; renewal write at most once per hour | §2.5, §2.6.1 |
-| A-2 | Rate-limit numbers: register 5/h/IP; login **20 failures per 15 min per IP** and 5 failures per 15 min per (email, IP); verify-email 20/h/IP; resend 5/h/IP; me and logout 120/min/IP each | §2.10 |
+| A-2 | Rate-limit numbers: register 5/h/IP; login **20 failures per 15 min per IP** and 5 failures per 15 min per (email, IP); verify-email 20/h/IP; complete-registration 20/h/IP; resend 5/h/IP; me and logout 120/min/IP each | §2.10 |
 | A-3 | Password policy: 8–128 characters, one letter and one digit | §2.7.4 |
 | A-4 | Field rules: name ≥ 2 words, 3–100 characters; bio 20–500; subjects 1–10 of 2–50 characters; grade levels 1–13; experience 0–60 | §4.1 |
 | A-5 | Session cookie name `alnajah_sid`, suggested `__Host-` prefix in production | §2.4 |
@@ -1635,7 +1763,7 @@ This section separates three different things. They must not be confused:
 | A-8 | Verification link format `{FRONTEND_URL}/verify-email?token=<token>` | §4.2 |
 | A-9 | Compensation retries 2 × 100 ms; orphan-profile grace 24 h | §2.9 |
 | A-10 | Session `ip` and `userAgent` are stored for the session's lifetime | §6.3 (see OD-14) |
-| A-11 | Verification-resend limits: 60 s between sends, 5 per 24 h per account | §4.3 |
+| A-11 | Verification-resend limits: 60 s between sends, 5 per 24 h per **email** (the first request counts as the first send) | §4.3 |
 | **A-12** | Unverified accounts expire after **72 hours** (`UNVERIFIED_ACCOUNT_TTL_HOURS`) | §2.5, §2.9 |
 | **A-13** | `TRUST_PROXY` accepts only `loopback` or a positive integer; unset by default | §2.14.3 |
 | **A-14** | Digits in the UI: Western (0–9), because codes, phone numbers and passwords are typed on keyboards that produce them | §12 |
@@ -1649,6 +1777,7 @@ This section separates three different things. They must not be confused:
 | **OD-09** First admin | Secure CLI script in Sprint 2; public registration prohibited (**D-15**). The sub-decisions (forced password change, 2FA, last-admin protection) stay open as OD-09b for Sprint 2 | 2026-11-09 |
 | **OD-11** Unverified re-registration | Never overwritten (**D-16**); the v0.2 "replace" rule is withdrawn | 2026-11-09 |
 | **OD-17** Test database | `alnajah_test` with a name guard (**D-18**) | 2026-11-09 |
+| **RB-1** Account pre-hijacking | Email-first registration (**D-21**, contract v0.4): no user, password or profile exists before the mailbox owner proves control; criteria AC-RB1-01…08 | 2026-11-10 |
 
 Clarifications C-1 … C-7 (from `docs/sprint1-implementation-status.md` §4):
 
@@ -1682,13 +1811,13 @@ No decision below chooses an email provider, a production domain, or a productio
 | **OD-08** | Rejected teachers: re-apply, and whether the admin's reason is always user-visible | No self-service re-apply; admin may reopen; reason is user-visible and must be written in Arabic | **G-C** |
 | **OD-09b** | First admin: forced first-login password change, 2FA, last-admin protection | None in Sprint 1 | **G-C** |
 | **OD-10** | Terms / privacy acceptance recorded at registration (and rules for minors later) | Not collected | **G-B** |
-| **OD-12** | Registration answers `409` for a taken email | Accepted, rate-limited | Confirm at the T-8 review |
+| ~~**OD-12**~~ | ~~Registration answers `409` for a taken email~~ — **resolved by D-21**: the request endpoint never discloses a registered email | Resolved |
 | **OD-13** | Password policy extras (breached-password check, longer minimum) | Basic policy (A-3) | Confirm |
 | **OD-14** | Concurrent-session cap; storing IP/user agent; retention wording | Unlimited sessions; stored for the session lifetime | Confirm before G-B |
 | **OD-15** | Security headers package, HSTS and a Content-Security-Policy | Not decided | **G-B** (recommended before login reaches real users) |
 | **OD-16** | Production database topology (replica set or standalone) | Not specified. The contract works on a standalone server; transactions are optional (§2.9) | **G-B** |
 | **OD-18** | A `pending_approval` teacher holds a restricted session | Yes (§2.2) | Confirm at the T-9 review |
-| **OD-19** | Hardening: keep registrations in a separate *pending* store and create the user only on verification (§2.9, residual risk) | Not built | Deferred; revisit with password reset |
+| ~~**OD-19**~~ | ~~Hardening: keep registrations in a separate *pending* store and create the user only on verification~~ — **adopted as D-21 (v0.4)** | Resolved |
 | **OD-20** | A Frontend test runner (a new dependency) so Frontend acceptance criteria can be automated | None; Frontend checks are manual and script-based | Confirm before the T-13 pages |
 
 ### 11.5 Consistency review of v0.3
@@ -1727,8 +1856,20 @@ Checked: endpoint definitions ↔ request/response DTOs ↔ models ↔ account s
 **Blocking contradictions remaining: none.** Items that are not contradictions and do not block implementation:
 
 - The runtime load of `argon2` on the development machine is unproven until AC-PWD-01 (the first test of T-6). If it fails, T-6 stops and the owner decides.
-- The residual pre-registration risk of §2.9 is accepted for the MVP (OD-19).
+- The pre-registration risk of v0.3 (RB-1) is **resolved in v0.4** (D-21) and covered by AC-RB1-01…08. What remains is an availability nuisance only (a requester can replace the victim's pending link within the §2.10 limits) and the general trust model that whoever controls the mailbox controls the registration.
 - There is no Frontend test runner (OD-20); Frontend criteria are manual or script-based.
+
+### 11.5a Consistency review of v0.4
+
+| Area | Result |
+| --- | --- |
+| Endpoints (§4) ↔ DTOs (§7.1) | Seven endpoints now (the six of v0.3 plus `complete-registration`); each maps to a DTO; `RegisterTeacherRequest` is email-only, `CompleteTeacherRegistrationRequest` carries the profile |
+| DTOs ↔ models (§6) | `AuthUser` is unchanged; `pendingRegistrations` (§6.3a) is never returned |
+| Error codes | No new code: the registry (§3.4) equals the Frontend union. `EMAIL_ALREADY_REGISTERED` now occurs only on completion |
+| Rate limits (§2.10) ↔ app wiring | One more IP-level limiter (complete-registration, 20/h) |
+| Lifecycle (§2.2) ↔ flow (§2.9) | Teachers are created directly in `pending_approval`; `pending_verification` is student/legacy only |
+| Acceptance criteria | AC-REG-*, AC-VER-* rewritten; AC-CMP-* and AC-RB1-* added; the v0.3 AC-REG-11/15 and AC-VER-05/06 meanings are retired |
+| Contract ↔ code | The v0.3 teacher registration code (S1-UNIFIED-02) is replaced by T-8b |
 
 ### 11.6 Readiness
 
@@ -1738,7 +1879,7 @@ Checked: endpoint definitions ↔ request/response DTOs ↔ models ↔ account s
 2. **Prerequisite for using the new models against `alnajah_dev`:** the T-5a inspection report reviewed by the owner (§6.5). Tests on `alnajah_test` do not wait for it.
 3. **Before any deployment (G-B):** OD-03, OD-04, OD-16, OD-15, OD-10, and a confirmation of OD-14.
 4. **Before Sprint 2 (G-C):** OD-08 and OD-09b; T-11 (the admin CLI) is Sprint 2 work.
-5. **Confirm at the review of the task they affect:** OD-05, OD-06, OD-07, OD-12, OD-13, OD-18, OD-20.
+5. **Confirm at the review of the task they affect:** OD-05, OD-06, OD-07, OD-13, OD-18, OD-20.
 
 ---
 

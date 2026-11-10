@@ -26,13 +26,7 @@ export interface NewTeacherUser {
   email: string;
   phone: string;
   passwordHash: string;
-  emailVerification: {
-    tokenHash: string;
-    expiresAt: Date;
-    lastSentAt: Date;
-    sendCount: number;
-    windowStartedAt: Date;
-  };
+  /** The moment the mailbox was proven (the token was presented). Also the creation time. */
   createdAt: Date;
 }
 
@@ -83,9 +77,9 @@ export const mongoRegistrationRepository: RegistrationRepository = {
       passwordHash: user.passwordHash,
       passwordChangedAt: user.createdAt,
       role: "teacher",
-      status: "pending_verification",
-      emailVerifiedAt: null,
-      emailVerification: user.emailVerification,
+      // v0.4: a user exists only after the mailbox was proven, so it is born `pending_approval` and verified.
+      status: "pending_approval",
+      emailVerifiedAt: user.createdAt,
       schemaVersion: SCHEMA_VERSION,
       createdAt: user.createdAt,
     });

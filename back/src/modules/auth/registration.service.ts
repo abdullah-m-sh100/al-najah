@@ -2,54 +2,55 @@ import { Types } from "mongoose";
 
 import { AppError } from "../../utils/app-error.js";
 import { logger } from "../../utils/logger.js";
-import { buildVerificationUrl, type MailService } from "../mail/index.js";
 import { toAuthUser, type AuthUserDto } from "./auth-user.mapper.js";
-import type { RegisterTeacherInput } from "./auth.schemas.js";
+import { passwordEqualsIdentity, type CompleteRegistrationInput } from "./auth.schemas.js";
 import { systemClock, type Clock } from "./clock.js";
 import type { PasswordHasher } from "./password-hasher.js";
+import { tokenExpired, tokenInvalid } from "./pending-registration.service.js";
+import type { PendingRegistrationRepository } from "./pending-registration.repository.js";
 import { isDuplicateKeyError, type RegistrationRepository } from "./registration.repository.js";
-import { generateVerificationToken, hashVerificationToken } from "./verification-token.js";
+import { hashVerificationToken } from "./verification-token.js";
 
 /**
- * Teacher registration (contract §4.1, §2.9, decisions D-16 and the invariants I-1…I-3).
+ * Email-first registration, step 3: the account is created (contract v0.4 §2.9, §4.3a, decision D-21).
+ *
+ * This is the only place a teacher `users` / `teacherProfiles` document is created, and it can only be reached
+ * with a valid verification token — i.e. by whoever controls the mailbox. The password and the profile are the
+ * ones submitted HERE; nothing submitted before the mailbox was proven exists anywhere.
  *
  * The database is a standalone server, so there are no multi-document transactions. Order and compensation make a
- * failure leave at most a harmless orphan profile, never a teacher without a profile:
+ * failure leave at most a harmless orphan profile, never a teacher without a profile; and the token is consumed
+ * only AFTER the user exists, so every failure before that point can be retried with the same link:
  *
- *   validate (already done) → hash → email lookup (any status, any case → 409, nothing modified) →
- *   new user id + token → insert profile → insert user (insert only) → send the email (best effort) → 201
+ *   validate (done) → token lookup → email-owned check → policy → hash → insert profile → insert user →
+ *   consume the token → 201
  *
- * Nothing here ever creates a session or sets a cookie: registration does not log anyone in.
+ * Nothing here creates a session or sets a cookie.
  */
 
-export interface RegistrationDeps {
+export interface CompletionDeps {
+  pending: PendingRegistrationRepository;
   repository: RegistrationRepository;
-  mail: MailService;
   getPasswordHasher: () => Promise<PasswordHasher>;
   now?: Clock;
-  /** `FRONTEND_URL`: the verification link points at the Frontend page, which then POSTs the token. */
-  frontendUrl: string;
-  /** `EMAIL_VERIFICATION_TTL_HOURS`. */
-  verificationTtlHours: number;
   /** Pause between compensation attempts; injectable so tests do not wait. */
   sleep?: (ms: number) => Promise<void>;
 }
 
 export interface RegistrationService {
-  registerTeacher(input: RegisterTeacherInput): Promise<AuthUserDto>;
+  completeRegistration(input: CompleteRegistrationInput): Promise<AuthUserDto>;
 }
 
 /** Compensation: the first try plus two more, 100 ms apart (§2.9). */
 const COMPENSATION_ATTEMPTS = 3;
 const COMPENSATION_PAUSE_MS = 100;
 
-const HOUR_MS = 60 * 60 * 1000;
 const defaultSleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** A log-safe description of an error: its class only (messages may echo document values). */
+/** A log-safe description of an error: its class only (driver messages may echo document values). */
 const errorName = (error: unknown): string => (error instanceof Error ? error.name : "UnknownError");
 
-export function createRegistrationService(deps: RegistrationDeps): RegistrationService {
+export function createRegistrationService(deps: CompletionDeps): RegistrationService {
   const now = deps.now ?? systemClock;
   const sleep = deps.sleep ?? defaultSleep;
 
@@ -66,24 +67,36 @@ export function createRegistrationService(deps: RegistrationDeps): RegistrationS
         if (attempt < COMPENSATION_ATTEMPTS) await sleep(COMPENSATION_PAUSE_MS);
       }
     }
-    // Ids only: never an email, name, phone, password or token (§2.9, AC-REG-10c). The sweeper (T-10) removes the orphan.
+    // Ids only: never an email, name, phone, password or token (§2.9, AC-CMP-09c). The sweeper (T-10) removes the orphan.
     logger.error(`auth.register.compensation_failed profileId=${profileId} userId=${userId.toString()}`);
   }
 
   return {
-    async registerTeacher(input) {
-      // 1. Hash first, as the contract orders it: a duplicate costs the same time as a success.
+    async completeRegistration(input) {
+      const tokenHash = hashVerificationToken(input.token);
+      const at = now();
+
+      // 1. The capability: a valid, unexpired token. Cheap checks first, so a bad token never costs a hash.
+      const pending = await deps.pending.findByTokenHash(tokenHash);
+      if (!pending) throw tokenInvalid();
+      if (at >= pending.expiresAt) throw tokenExpired();
+      const email = pending.email;
+
+      // 2. An account that already owns the email makes the token useless. Nothing is modified (I-4).
+      if (await deps.repository.emailTaken(email)) throw tokenInvalid();
+
+      // 3. The policy rule that needs the email (§2.7.4).
+      if (passwordEqualsIdentity(input.password, email, input.phone)) {
+        throw new AppError(400, "VALIDATION_ERROR", "Request validation failed", [
+          { path: "password", code: "weak_password", message: "Password does not meet the password policy" },
+        ]);
+      }
+
+      // 4. Hash the password the completer chose now.
       const passwordHash = await (await deps.getPasswordHasher()).hash(input.password);
 
-      // 2. Any existing account, in any status, current or legacy, blocks the address. Nothing is modified (D-16).
-      if (await deps.repository.emailTaken(input.email)) throw emailTaken();
-
-      // 3. Ids and the single-use token. Only the token's hash is stored.
+      // 5. The profile first: a failure leaves nothing to clean, and the token stays valid for a retry.
       const userId = new Types.ObjectId();
-      const token = generateVerificationToken();
-      const createdAt = now();
-
-      // 4. The profile first: a failure here leaves nothing to clean.
       let profileId: string;
       try {
         ({ id: profileId } = await deps.repository.insertProfile({
@@ -98,41 +111,23 @@ export function createRegistrationService(deps: RegistrationDeps): RegistrationS
         throw internal();
       }
 
-      // 5. The user: insert only. The unique email index is the final duplicate guard (race).
+      // 6. The user: insert only. The unique email index is the final duplicate guard (race).
       let created;
       try {
-        created = await deps.repository.insertUser({
-          _id: userId,
-          fullName: input.fullName,
-          email: input.email,
-          phone: input.phone,
-          passwordHash,
-          createdAt,
-          emailVerification: {
-            tokenHash: hashVerificationToken(token),
-            expiresAt: new Date(createdAt.getTime() + deps.verificationTtlHours * HOUR_MS),
-            lastSentAt: createdAt,
-            sendCount: 1, // this registration's own email is the first send of the 24-hour window
-            windowStartedAt: createdAt,
-          },
-        });
+        created = await deps.repository.insertUser({ _id: userId, fullName: input.fullName, email, phone: input.phone, passwordHash, createdAt: at });
       } catch (error) {
         await compensate(userId, profileId);
         if (isDuplicateKeyError(error)) throw emailTaken();
         logger.error(`auth.register.user_insert_failed error=${errorName(error)}`);
-        throw internal();
+        throw internal(); // the token is untouched: the same submission can be retried
       }
 
-      // 6. The email is best effort: a delivery failure never fails the registration (the user can resend).
+      // 7. Consume the token only now that the user exists. A failure is harmless: the email is owned by a user,
+      //    so the token answers INVALID and cannot create a second account.
       try {
-        await deps.mail.sendVerificationEmail({
-          to: created.email,
-          fullName: created.fullName,
-          verificationUrl: buildVerificationUrl(deps.frontendUrl, token),
-          expiresInHours: deps.verificationTtlHours,
-        });
+        await deps.pending.deleteByTokenHash(tokenHash);
       } catch (error) {
-        logger.warn(`auth.register.email_failed userId=${created.id} error=${errorName(error)}`);
+        logger.warn(`auth.register.pending_cleanup_failed userId=${created.id} error=${errorName(error)}`);
       }
 
       return toAuthUser(
@@ -142,8 +137,8 @@ export function createRegistrationService(deps: RegistrationDeps): RegistrationS
           email: created.email,
           phone: created.phone,
           role: "teacher",
-          status: "pending_verification",
-          emailVerifiedAt: null,
+          status: "pending_approval",
+          emailVerifiedAt: created.createdAt,
           createdAt: created.createdAt,
           lastLoginAt: null,
         },

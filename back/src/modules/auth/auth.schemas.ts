@@ -134,16 +134,34 @@ const bio = z.string().transform((raw, ctx) => {
 
 // ----------------------------------------------------------------- schemas
 
-/** `POST /auth/teacher/register` (§4.1): all fields required, no others allowed. */
-export const registerTeacherSchema = z
-  .strictObject({ fullName, email: emailField, phone, password, subjects, gradeLevels, yearsOfExperience, bio })
-  .superRefine((value, ctx) => {
-    const localPart = value.email.split("@")[0] ?? "";
-    const phoneDigits = value.phone.replace(/\D/g, "");
-    const lowered = value.password.toLowerCase();
-    if (lowered === localPart || value.password === phoneDigits) fail(ctx, "weak_password", ["password"]);
-  });
+/**
+ * `POST /auth/teacher/register` (§4.1, v0.4): the email is the ONLY field. A password, a name or any other key is
+ * `unrecognized_key`, so nothing an unverified requester sends can be stored (I-3, AC-REG-06).
+ */
+export const registerTeacherSchema = z.strictObject({ email: emailField });
 export type RegisterTeacherInput = z.output<typeof registerTeacherSchema>;
+
+/**
+ * `POST /auth/teacher/complete-registration` (§4.3a): the token plus everything the teacher chooses. The email is
+ * NOT a field (it comes from the token), and the cross-field password rule runs in the service once the email is known.
+ */
+export const completeRegistrationSchema = z.strictObject({
+  token: z.string().min(1),
+  fullName,
+  phone,
+  password,
+  subjects,
+  gradeLevels,
+  yearsOfExperience,
+  bio,
+});
+export type CompleteRegistrationInput = z.output<typeof completeRegistrationSchema>;
+
+/** §2.7.4: the password must not equal the email's local part or the phone's digits (case-insensitive for the email). */
+export function passwordEqualsIdentity(password: string, email: string, phone: string): boolean {
+  const localPart = email.split("@")[0] ?? "";
+  return password.toLowerCase() === localPart || password === phone.replace(/\D/g, "");
+}
 
 /** `POST /auth/verify-email` (§4.2): a non-empty string; whether it is a real token is decided later. */
 export const verifyEmailSchema = z.strictObject({

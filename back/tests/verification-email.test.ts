@@ -67,11 +67,11 @@ describe("T-14 HTML (AC-LANG-03)", () => {
     const text = visibleText(html).replace(/\s+/g, " ");
     expect(text).toContain("منصة النجاح");
     expect(text).toContain("مرحبًا أحمد محمد علي،");
-    expect(text).toContain("التأكد من أن هذا البريد الإلكتروني يخصّك");
-    expect(text).toContain("تفعيل البريد الإلكتروني");
+    expect(text).toContain("التأكد من أن هذا البريد يخصّك");
+    expect(text).toContain("إكمال التسجيل");
     expect(text).toContain("صلاحية الرابط 24 ساعة");
     expect(text).toContain("مرة واحدة فقط");
-    expect(text).toContain("إذا لم تقم أنت بإنشاء حساب");
+    expect(text).toContain("إذا لم تطلب أنت إنشاء حساب");
     expect(text).toContain("فتجاهل هذه الرسالة ولا تضغط على الرابط");
   });
 
@@ -85,7 +85,7 @@ describe("T-14 HTML (AC-LANG-03)", () => {
 
   it("has one clear button: a single link, with an Arabic label, safe attributes, and an LTR island around it", () => {
     expect(count(html, "<a ")).toBe(1);
-    expect(html).toMatch(/<span dir="ltr"><a href="http:\/\/localhost:3000\/verify-email\?token=[A-Za-z0-9_-]+" dir="rtl" target="_blank" rel="noopener noreferrer"[^>]*>تفعيل البريد الإلكتروني<\/a><\/span>/);
+    expect(html).toMatch(/<span dir="ltr"><a href="http:\/\/localhost:3000\/verify-email\?token=[A-Za-z0-9_-]+" dir="rtl" target="_blank" rel="noopener noreferrer"[^>]*>إكمال التسجيل<\/a><\/span>/);
   });
 
   it("shows the link exactly once, and the token exactly once", () => {

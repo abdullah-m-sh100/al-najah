@@ -6,7 +6,7 @@
 export const USERS_COLLECTION = "users";
 
 /** Other collections the Sprint 1 models will use. A same-named collection that already exists would collide. */
-export const RELATED_COLLECTIONS = ["teacherProfiles", "teacherprofiles", "sessions"] as const;
+export const RELATED_COLLECTIONS = ["teacherProfiles", "teacherprofiles", "sessions", "pendingRegistrations"] as const;
 
 /**
  * Expected top-level fields and the BSON types (as reported by MongoDB's `$type`) each may have.

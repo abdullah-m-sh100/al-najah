@@ -20,3 +20,5 @@ export {
   type RenderedEmail,
   type VerificationEmailInput,
 } from "./templates/verification-email.js";
+export { clearOutbox, defaultOutboxDir, listOutbox, LocalOutboxMailService, type OutboxEntry } from "./local-outbox.js";
+export type { MailServiceOptions } from "./mail.service.js";

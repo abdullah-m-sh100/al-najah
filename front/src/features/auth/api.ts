@@ -2,8 +2,10 @@ import { apiRequest } from "@/lib/api-client";
 
 import type {
   AuthResponse,
+  CompleteTeacherRegistrationRequest,
   LoginRequest,
   RegisterTeacherRequest,
+  RegisterTeacherResponse,
   ResendVerificationRequest,
   ResendVerificationResponse,
   VerifyEmailRequest,
@@ -16,9 +18,15 @@ import type {
  * OD-02), so these have been type-checked against the contract but not run against a server.
  */
 
+/** Step 1 (contract v0.4 §4.1): request a verification email. Sends the email address and nothing else. */
 export const registerTeacher = (body: RegisterTeacherRequest) =>
-  apiRequest<AuthResponse>("/auth/teacher/register", { method: "POST", body });
+  apiRequest<RegisterTeacherResponse>("/auth/teacher/register", { method: "POST", body });
 
+/** Step 3 (§4.3a): create the account from the teacher's own data and the token of the emailed link. */
+export const completeTeacherRegistration = (body: CompleteTeacherRegistrationRequest) =>
+  apiRequest<AuthResponse>("/auth/teacher/complete-registration", { method: "POST", body });
+
+/** Step 2 (§4.2): CHECK the token. It is not consumed; the response says which email it belongs to. */
 export const verifyEmail = (body: VerifyEmailRequest) =>
   apiRequest<VerifyEmailResponse>("/auth/verify-email", { method: "POST", body });
 

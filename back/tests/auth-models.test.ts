@@ -3,7 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { AUTH_INDEXES, SESSION_INDEXES, TEACHER_PROFILE_INDEXES, USER_INDEXES } from "../src/modules/auth/auth-indexes.js";
 import { COLLECTIONS, GRADE_LEVELS, SCHEMA_VERSION } from "../src/modules/auth/auth.constants.js";
-import { Session, TeacherProfile, User } from "../src/modules/auth/models/index.js";
+import { PendingRegistration, Session, TeacherProfile, User } from "../src/modules/auth/models/index.js";
 import { describeIndexMismatch } from "../src/maintenance/index-management.js";
 import { REQUIRED_USER_INDEXES } from "../src/maintenance/users-schema-spec.js";
 import { createUser, createTeacherProfile, FAKE_PASSWORD_HASH } from "./helpers/auth-fixtures.js";
@@ -16,7 +16,8 @@ describe("T-5: static design", () => {
     expect(User.collection.name).toBe("users");
     expect(TeacherProfile.collection.name).toBe("teacherProfiles");
     expect(Session.collection.name).toBe("sessions");
-    expect(COLLECTIONS).toEqual({ users: "users", teacherProfiles: "teacherProfiles", sessions: "sessions" });
+    expect(PendingRegistration.collection.name).toBe("pendingRegistrations");
+    expect(COLLECTIONS).toEqual({ users: "users", teacherProfiles: "teacherProfiles", sessions: "sessions", pendingRegistrations: "pendingRegistrations" });
   });
 
   it("the index list equals the one the inspection tooling compares against (one source of truth)", () => {

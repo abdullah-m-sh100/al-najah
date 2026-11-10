@@ -43,6 +43,8 @@ export const COLLECTIONS = {
   users: "users",
   teacherProfiles: "teacherProfiles",
   sessions: "sessions",
+  /** Email-first registration (contract v0.4 §6.3a): an email-ownership challenge, NOT a user. */
+  pendingRegistrations: "pendingRegistrations",
 } as const;
 
 /** E.164: `+`, first digit 1-9, 8-15 digits in total after the plus (§4.1). */

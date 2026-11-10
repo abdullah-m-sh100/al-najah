@@ -9,7 +9,8 @@
 | **Last pass (S1-DEC-01)** | **Documentation only.** No application code, dependency or branch was touched; the test counts in §3 are from the previous code pass. |
 | **Code pass (BE-02A)** | T-1b implemented and the read-only inspection of `alnajah_dev.users` run. Backend: typecheck ✅, build ✅, **449 tests passed** in 14 files. Details: [`be-02a-t1b-and-users-inspection-report.md`](be-02a-t1b-and-users-inspection-report.md). |
 | **Code pass (FE-02A)** | Frontend part of T-13 and F-6: `AuthProvider`, guards, registration, login, verification, pending/rejected/suspended screens. Frontend: typecheck ✅, lint ✅, **62 tests**, build ✅; 77 browser checks against a **mock** API. |
-| **Latest code pass (S1-UNIFIED-02, 2026-11-10)** | Local checkpoint commit `abae06b`, then **T-14** (Arabic verification email) and **T-8** (`POST /auth/teacher/register`, `POST /auth/verify-email`, `POST /auth/resend-verification`). Backend: typecheck ✅, build ✅, **948 tests passed** in 25 files (688 before). Frontend: typecheck ✅, lint ✅, **62 tests** ✅, build ✅, not modified. **Nothing was written to `alnajah_dev`.** Work after the checkpoint is not committed. Details in §11. **Release blocker RB-1 (account pre-hijacking) is open (§11.4).** |
+| **Latest code pass (S1-UNIFIED-03, 2026-11-10)** | Checkpoint `1209149`, then **RB-1 resolved by email-first registration** (contract **v0.4**, decision D-21): new `pendingRegistrations` collection, `POST /auth/teacher/complete-registration`, a read-only `verify-email`, an email-only `register`, Frontend flow, local mail outbox. Backend: typecheck ✅, build ✅, **998 tests passed** in 27 files (948 before). Frontend: typecheck ✅, lint ✅, **72 tests** ✅, build ✅. **37/37 real-browser checks against the real API on `alnajah_test`.** **Nothing was written to `alnajah_dev`.** Work after the checkpoint is not committed. Details in §12. |
+| **Code pass (S1-UNIFIED-02, 2026-11-10)** | Local checkpoint commit `abae06b`, then **T-14** (Arabic verification email) and **T-8** (`POST /auth/teacher/register`, `POST /auth/verify-email`, `POST /auth/resend-verification`). Backend: typecheck ✅, build ✅, **948 tests passed** in 25 files (688 before). Frontend: typecheck ✅, lint ✅, **62 tests** ✅, build ✅, not modified. **Nothing was written to `alnajah_dev`.** Work after the checkpoint is not committed. Details in §11. **Release blocker RB-1 (account pre-hijacking) is open (§11.4).** |
 | **Code pass (S1-UNIFIED-01, 2026-11-10)** | **T-5** (models), **T-6** (`PasswordHasher`, `argon2@0.45.2`), **T-7** (session service, `requireAuth`/`requireRole`/`requireApproved`, `isFrontendInitiated`, `toAuthUser`), the explicit **`db:ensure-indexes`** command (rest of T-5a) and the user/session fixtures (T-12). Backend: typecheck ✅, build ✅, **688 tests passed** in 21 files (+239). Frontend re-verified unchanged. **Nothing was written to `alnajah_dev`.** Nothing is committed. Details in §10. |
 
 ## 1. Decisions finalised in S1-DEC-01
@@ -51,12 +52,13 @@ Legend: ✅ done and verified · ◐ partly done · **ready** = nothing blocks s
 | T-6 | `PasswordHasher` (`argon2@0.45.2`) | ✅ | AC-PWD-01…11 pass; native module loads on this machine (Windows x64, Node 24.20.0); hash ≈ 30 ms, verify ≈ 31 ms (§10) |
 | T-7 | Session service, `requireAuth`/`requireRole`/`requireApproved` | ✅ | AC-SES-01…13, AC-RBAC-01…06, AC-ME-01…07 at middleware level, AC-DEV-02 pass. **No public route uses them yet** (T-8/T-9) |
 | **T-14** | Arabic verification email template | ✅ | `src/modules/mail/templates/verification-email.ts`; AC-LANG-03 covered by `tests/verification-email.test.ts` (S1-UNIFIED-02) |
-| T-8 | Register, verify, resend | ✅ code and tests / ⏳ **RB-1 open** | three endpoints built and tested on `alnajah_test` (§11). The pre-hijacking residual risk of §2.9 is **not closed** and needs the owner's decision before any release (§11.4) |
+| T-8 | Register, verify, resend — v0.3 design | superseded | replaced by T-8b (§12); the v0.3 code and tests were removed |
+| **T-8b** | **Email-first registration (v0.4)** | ✅ | four POST endpoints, `pendingRegistrations`, Frontend flow, local outbox; **RB-1 resolved** (§12.3) |
 | T-9 | Login, logout, me | **ready** after its prerequisites | T-3, F-5, T-6, T-7 |
 | T-10 | Sweeper: orphan profiles + unverified expiry | **ready** after T-5 | |
 | T-11 | Admin bootstrap CLI | *Sprint 2* | OD-09b |
 
-**Recommended order (done: T-1b, T-5a, T-5, T-6, T-7, T-14, T-8, F-6, Frontend of T-13):** F-5 → T-9 → T-10 → run `db:ensure-indexes` on `alnajah_dev` after the owner's go-ahead → real end-to-end check of T-13.
+**Recommended order (done: T-1b, T-5a, T-5, T-6, T-7, T-14, T-8b, F-6, Frontend of T-13):** F-5 → T-9 → T-10 → run `db:ensure-indexes` on `alnajah_dev` after the owner's go-ahead → real end-to-end login check of T-13.
 
 ## 3. Verification results (previous code pass; unchanged since)
 
@@ -230,7 +232,7 @@ No GET route was added (AC-CSRF-09 still lists only `["2:/"]`). Login, logout an
 | Legacy data | Existing documents (no `schemaVersion`) block the address (also case-insensitively) and are never modified; verification and resend act only on marked documents |
 | Roles | `role = teacher` is hard-coded; `role`, `status` and any unknown key are rejected |
 
-**RB-1 — release blocker: account pre-hijacking (contract §2.9, OD-19). Not resolved, not hidden.** D-16 forbids overwriting an unverified account, which closes the *overwrite* attack, but a registrant can still create an account with **someone else's email and their own password**. If the mailbox owner follows the unsolicited link, the attacker's password becomes active for an account bound to the owner's address, and the owner cannot register that address (`409`). What exists today: the Arabic email says it can be ignored and not to press the link; the account is unusable until an admin approves the teacher; unverified accounts are meant to expire after 72 h (the sweeper T-10 is **not built yet**, so today they do not expire); the rate limits above. What would close it needs a **contract change decided by the owner**: (a) OD-19 — keep registrations in a pending store and create the user only when the mailbox owner verifies, so competing registrations can coexist; or (b) let the person who proves the mailbox **set the password at verification time** (the registration password is not usable before). Either changes §4.1/§4.2 and the Frontend flow. The contract was **not** modified. **Until the owner chooses, nothing may be released.**
+**RB-1 — account pre-hijacking (contract §2.9, OD-19). _Resolved in S1-UNIFIED-03 (§12); the text below describes the v0.3 design and is kept as the record of the risk._** D-16 forbids overwriting an unverified account, which closes the *overwrite* attack, but a registrant can still create an account with **someone else's email and their own password**. If the mailbox owner follows the unsolicited link, the attacker's password becomes active for an account bound to the owner's address, and the owner cannot register that address (`409`). What exists today: the Arabic email says it can be ignored and not to press the link; the account is unusable until an admin approves the teacher; unverified accounts are meant to expire after 72 h (the sweeper T-10 is **not built yet**, so today they do not expire); the rate limits above. What would close it needs a **contract change decided by the owner**: (a) OD-19 — keep registrations in a pending store and create the user only when the mailbox owner verifies, so competing registrations can coexist; or (b) let the person who proves the mailbox **set the password at verification time** (the registration password is not usable before). Either changes §4.1/§4.2 and the Frontend flow. The contract was **not** modified. **Until the owner chooses, nothing may be released.**
 
 ### 11.5 Interpretations and findings (the contract was not changed)
 
@@ -259,3 +261,77 @@ No GET route was added (AC-CSRF-09 still lists only `["2:/"]`). Login, logout an
 ### 11.7 Still open for Sprint 1
 
 F-5 (login IP limiter: failures only, 20 per 15 minutes), T-9 (login, logout, `GET /auth/me`; mounts the per-email limiter), T-10 (sweeper: orphan profiles and unverified-account expiry), the owner-approved `db:ensure-indexes` run on `alnajah_dev`, a real end-to-end check of the Frontend, and **RB-1**. Real browser authentication end-to-end still does **not** work: login, logout and `/me` are not implemented.
+
+## 12. S1-UNIFIED-03 — RB-1 resolved: email-first registration, contract v0.4 (2026-11-10)
+
+### 12.1 Checkpoint and decision
+
+Before any change the tree held the S1-UNIFIED-02 work (21 entries). It was reviewed (no secret — only fake values in tests; `back/.env` ignored; nothing generated), re-verified (backend 948/948, frontend 62/62, typecheck/lint/build green) and committed locally as **`1209149` — `chore(auth): checkpoint registration APIs`** (on top of `abae06b`). Not pushed. Everything below is uncommitted work after that checkpoint.
+
+The owner approved the **email-first** design (D-21): a person must not be able to create an account with credentials of their choice for an email they do not control.
+
+### 12.2 Contract v0.4 (the contract was revised, as this task authorises)
+
+`docs/contracts/sprint1-auth-contract.md` is now **v0.4 — Email-First Registration** (header changelog at the top). Changed: §2.2, §2.5, §2.9 (rewritten, with the attack table), §2.10 (one more limiter), §4.1–§4.3 (rewritten) and **§4.3a (new)**, §5.1, **§6.3a (new `pendingRegistrations`)**, §6.4, §7.1 (DTOs), §7.4/§7.4a/§7.5 (routes and Arabic states), §8.1/§8.2 (rewritten), **§8.2b (AC-CMP-\*)**, **§8.2c (AC-RB1-\*)**, §9, §11 (D-21; OD-12 and OD-19 resolved; §11.5a). Unchanged: login, logout, `/me`, sessions, the password hasher, every other rule of v0.3. A copy of the v0.3 contract was kept outside the repository (git history also has it at `1209149`).
+
+| Endpoint | v0.4 |
+| --- | --- |
+| `POST /auth/teacher/register` | body `{ email }` **only** → `202 { accepted: true }`, identical for every email |
+| `POST /auth/verify-email` | body `{ token }` → `200 { email, role: "teacher" }`; **read-only**, the token is not consumed |
+| `POST /auth/resend-verification` | body `{ email }` → `200 { accepted: true }` (the same operation as register) |
+| `POST /auth/teacher/complete-registration` **(new)** | body `{ token, fullName, phone, password, subjects, gradeLevels, yearsOfExperience, bio }` → `201 { user }` (`pending_approval`, `emailVerified: true`), no cookie |
+
+No new error code: `EMAIL_ALREADY_REGISTERED` now occurs only at completion (a race); every v0.3 code is reused.
+
+### 12.3 RB-1 — resolved, with evidence
+
+| Mitigation | Where it is proven |
+| --- | --- |
+| The request step stores only `email`, the token's SHA-256 and bookkeeping; no user, profile, password or session exists before the mailbox is proven | AC-REG-01, AC-RB1-01 (`tests/auth-registration-request.test.ts`, `tests/auth-rb1-attacks.test.ts`); real browser: DB after step 1 = 1 pending, 0 users |
+| A password or any profile field sent with the request is **rejected** (`unrecognized_key`) and stored/logged nowhere | AC-REG-06, AC-RB1-02 (database-wide scan for the attacker's password) |
+| The attacker cannot complete without the victim's token; the attacker's own token can only create the attacker's own address (the email is not a field) | AC-RB1-04 |
+| The mailbox owner completes with **their own** password and profile; the attacker's password does not verify | AC-RB1-05 (real Argon2id verification) |
+| After completion the attacker's new request is a no-op and no token works | AC-RB1-06 |
+| A pending record never blocks, replaces or modifies a user; an expired one never reserves an address | AC-RB1-07, AC-REG-09 |
+| Griefing (re-requesting to replace the victim's link) is bounded: 1 email/60 s, 5 per 24 h per email, 5 requests/h per IP; every link goes to the victim's mailbox and the newest completes the registration | AC-RB1-08 |
+| Enumeration: register/resend answer byte-identically for new, pending, every existing status and legacy emails | AC-REG-03 |
+
+**Residual (availability only, documented in §2.9):** a requester can make the victim's older emailed link stop working by requesting again, within the limits above; the newest email works. Whoever controls the mailbox controls the registration (the usual trust model).
+**RB-1 is closed. No release blocker from authentication remains**; G-B items (email provider, domains, production database, security headers) still gate any deployment.
+
+### 12.4 Built
+
+| Area | Files |
+| --- | --- |
+| Model + indexes | `modules/auth/models/pending-registration.model.ts`; `auth-indexes.ts` (`PENDING_REGISTRATION_INDEXES`: `email_1` unique, `tokenHash_1` unique, `expiresAt_1` TTL 86400 cleanup-only); `COLLECTIONS.pendingRegistrations`. `db:ensure-indexes` now plans **10** indexes in **4** collections |
+| Services | `pending-registration.service.ts` (request + check), `registration.service.ts` (completion, compensation, single-use), `pending-registration.repository.ts`, `registration.repository.ts` (user now born `pending_approval`) |
+| Routes | `auth.routes.ts` — four POST routes; `app.ts` mounts the new IP limiter (`completeRegistration`, 20/h) |
+| Validation | `auth.schemas.ts`: `registerTeacherSchema` (email only), `completeRegistrationSchema`, `passwordEqualsIdentity` |
+| Email | template wording for the new flow (`إكمال التسجيل`; the link only proves ownership), `VerificationEmail.fullName` optional |
+| Local mail | `modules/mail/local-outbox.ts`, `maintenance/mail-outbox.ts`, `MAIL_LOCAL_OUTBOX` (env), `.local-mail/` in `.gitignore`, scripts `mail:outbox` |
+| Removed | `verification.service.ts` (the v0.3 user-embedded token flow) and its tests. `users.emailVerification.*` and the `pending_verification` status remain in the schema (student flow, legacy data) and are unused by teachers |
+
+Nothing in `User`, `TeacherProfile` or `Session` semantics changed. A bug the new tests caught: the identity check lost its regex backslash (`/D/g`) and never compared the phone digits; fixed and covered.
+
+### 12.5 Frontend (compatible with v0.4, same design tokens, no new dependency)
+
+`/register/teacher` is an email-only form; `/register/teacher/check-email` uses conditional wording and the resend button; `/verify-email?token=…` reads the token once, removes it from the address bar, checks it by `POST`, shows the **complete-registration form** (`complete-registration-form.tsx`: name, phone, password + confirmation, subjects, grade levels, experience, biography; the verified email shown read-only in an LTR island), then the success, **expired**, **invalid**, **already-registered**, rate-limited and network states. The token lives in memory only and is dropped when spent. New: `validateEmailRequest`, `validateCompletion`, `completeTeacherRegistration`, DTOs `RegisterTeacherResponse`, `CompleteTeacherRegistrationRequest`. Login and the dashboard placeholders are unchanged.
+
+### 12.6 Local email testing (Phase 6) — implemented without a new dependency
+
+`MAIL_LOCAL_OUTBOX=true` (development only; the environment schema **refuses** it when `NODE_ENV=production` and `createMailService` ignores it there and in tests) makes the development stand-in write each rendered email to `back/.local-mail/` (git-ignored, owner-only mode where supported, latest 30 kept, fixed location, **no HTTP route reads it**). Normal logs show a masked recipient only. `npm run mail:outbox` lists messages; `-- --latest` / `-- --to <email>` prints the link **only on request**, in the operator's terminal; `-- --clear` empties it; it refuses `NODE_ENV=production`. Default: off — nothing is sent anywhere, with or without the flag.
+
+### 12.7 Verification
+
+| Check | Result |
+| --- | --- |
+| Backend `typecheck` / `build` | ✅ / ✅ |
+| Backend `npm test` | ✅ **998 passed, 0 failed, 0 skipped**, 27 files (948 before), two consecutive full runs. New or rewritten: `auth-registration-request` 67, `auth-completion` 56, `auth-schemas` 99, `auth-rb1-attacks` 10, `local-outbox` 12, plus `verification-email` 50, `index-management` 38, `security` 125, `rate-limit` 32 updated |
+| Frontend `typecheck` / `lint` / `test` / `build` | ✅ / ✅ / ✅ **72 passed** (62 before; new `copy.test.ts`, updated validation tests) / ✅ |
+| **Real browser, real API, no mock** | ✅ **37/37**: headless Chrome → the production Next.js build → the real compiled API on `alnajah_test` with the local outbox: one-field email step, invalid-email focus, check-email wording, the link read from the outbox, token removed from the URL, form with focus on its heading, Arabic errors, password mismatch, completion, DB state at every step, reuse of the link, expired link and resend, existing address looks identical, no cookie/storage, no password in any URL, responsive at 375/768/1440 without overflow, Cairo, `dir="rtl"` |
+| Compiled output in Node ESM | ✅ the new modules import from `dist/` |
+| Database safety | all writing tests use `alnajah_test` (guard unchanged); indexes were created only there; **`alnajah_dev` re-checked: 0 documents, only `_id_`, READY; `teacherProfiles`, `sessions` and `pendingRegistrations` absent; `db:ensure-indexes` only previewed (10 to create)** |
+
+### 12.8 Not done / still open
+
+Login, logout, `GET /auth/me` are **not implemented**, so full browser authentication E2E does not exist (the new E2E ends at "account created, pending approval, not logged in"). T-10 (sweeper) now only has to remove orphan profiles. Remaining Sprint 1: **F-5, T-9, T-10**; the owner-approved `db:ensure-indexes` run on `alnajah_dev` (10 indexes); a real login E2E. The work after checkpoint `1209149` is uncommitted.

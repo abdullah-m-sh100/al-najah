@@ -81,7 +81,7 @@ describe("the writer interface can only create (R-DB2)", () => {
 });
 
 describe.skipIf(!reachable)("db:ensure-indexes on alnajah_test", () => {
-  const COLLECTIONS = ["users", "teacherProfiles", "sessions"];
+  const COLLECTIONS = ["users", "teacherProfiles", "sessions", "pendingRegistrations"];
   const db = () => mongoose.connection.db!;
   const indexDump = async () =>
     JSON.stringify(
@@ -92,7 +92,7 @@ describe.skipIf(!reachable)("db:ensure-indexes on alnajah_test", () => {
       ),
     );
 
-  /** Test-only reset of the three collections, in the guarded test database. */
+  /** Test-only reset of the four collections, in the guarded test database. */
   async function resetCollections() {
     assertTestDatabase(`mongodb://localhost/${mongoose.connection.name}`);
     for (const name of COLLECTIONS) {
@@ -118,11 +118,11 @@ describe.skipIf(!reachable)("db:ensure-indexes on alnajah_test", () => {
     expect(mongoose.connection.name).toBe("alnajah_test");
   });
 
-  it("PREVIEW on a clean database: three collections absent, every index 'missing', canExecute — and NOTHING is created", async () => {
+  it("PREVIEW on a clean database: four collections absent, every index 'missing', canExecute — and NOTHING is created", async () => {
     const before = await indexDump();
     const result = await plan();
     expect(result.database).toBe("alnajah_test");
-    expect(result.counts).toEqual({ exists: 0, missing: 7, conflict: 0 });
+    expect(result.counts).toEqual({ exists: 0, missing: 10, conflict: 0 });
     expect(result.canExecute).toBe(true);
     expect(result.collections.every((c) => !c.exists)).toBe(true);
     expect(await indexDump()).toBe(before);
@@ -133,7 +133,7 @@ describe.skipIf(!reachable)("db:ensure-indexes on alnajah_test", () => {
   it("AC-DB-03 creates exactly the contract's indexes on a clean database", async () => {
     const result = await executePlan(await plan(), writer());
     expect(result.failed).toBeNull();
-    expect(result.created).toHaveLength(7);
+    expect(result.created).toHaveLength(10);
     expect(result.alreadyPresent).toEqual([]);
 
     for (const { collection, indexes } of AUTH_INDEXES) {
@@ -149,10 +149,10 @@ describe.skipIf(!reachable)("db:ensure-indexes on alnajah_test", () => {
     await executePlan(await plan(), writer());
     const afterFirst = await indexDump();
     const again = await plan();
-    expect(again.counts).toEqual({ exists: 7, missing: 0, conflict: 0 });
+    expect(again.counts).toEqual({ exists: 10, missing: 0, conflict: 0 });
     const result = await executePlan(again, writer());
     expect(result.created).toEqual([]);
-    expect(result.alreadyPresent).toHaveLength(7);
+    expect(result.alreadyPresent).toHaveLength(10);
     expect(await indexDump()).toBe(afterFirst);
     expect(formatPlan(again, "preview")).toMatch(/Nothing to do/);
   });
@@ -162,7 +162,7 @@ describe.skipIf(!reachable)("db:ensure-indexes on alnajah_test", () => {
     await db().collection("users").createIndex(key, options);
     const result = await executePlan(await plan(), writer());
     expect(result.alreadyPresent).toEqual(["users.email_1"]);
-    expect(result.created).toHaveLength(6);
+    expect(result.created).toHaveLength(9);
   });
 
   it("never removes an index it does not know about", async () => {
@@ -250,7 +250,7 @@ describe.skipIf(!reachable)("db:ensure-indexes on alnajah_test", () => {
     // a later run completes the work
     const finish = await executePlan(await plan(), writer());
     expect(finish.failed).toBeNull();
-    expect((await plan()).counts).toEqual({ exists: 7, missing: 0, conflict: 0 });
+    expect((await plan()).counts).toEqual({ exists: 10, missing: 0, conflict: 0 });
   });
 
   describe("the command (CLI)", { timeout: 60_000 }, () => {
@@ -323,9 +323,9 @@ describe.skipIf(!reachable)("db:ensure-indexes on alnajah_test", () => {
       const first = run(TEST_URI, ["--execute", "--json"]);
       expect(first.status, first.stderr).toBe(0);
       const a = JSON.parse(first.stdout) as { result: { created: string[]; failed: unknown }; after: { counts: Record<string, number> } };
-      expect(a.result.created).toHaveLength(7);
+      expect(a.result.created).toHaveLength(10);
       expect(a.result.failed).toBeNull();
-      expect(a.after.counts).toEqual({ exists: 7, missing: 0, conflict: 0 });
+      expect(a.after.counts).toEqual({ exists: 10, missing: 0, conflict: 0 });
 
       const second = run(TEST_URI, ["--execute", "--json"]);
       expect(second.status, second.stderr).toBe(0);

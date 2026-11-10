@@ -22,3 +22,6 @@ npm-debug.log*
 Thumbs.db
 .idea/
 .vscode/
+
+# local-only mail outbox (contains verification links)
+.local-mail/

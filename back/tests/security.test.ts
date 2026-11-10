@@ -10,15 +10,16 @@ import { isOriginAllowed } from "../src/middlewares/security.js";
 const FRONTEND = "http://localhost:3000";
 const COOKIE = "alnajah_sid=q3R9mB0nT1vYk7d2Fz4sXw8uLpHcAe6JgN5oIiMtVbE";
 
-/** The five unsafe endpoints of Sprint 1. Guards run before routing, so a request that passes them reaches the route:
- * "passes the guard" is observed as the route's own answer — `400 VALIDATION_ERROR` for the three endpoints built
- * so far (T-8; the body is deliberately empty), and the JSON `404` for login and logout (T-9, not built yet). */
-const BUILT = new Set(["/api/v1/auth/teacher/register", "/api/v1/auth/verify-email", "/api/v1/auth/resend-verification"]);
+/** The six unsafe endpoints of Sprint 1 (v0.4 added complete-registration). Guards run before routing, so a request that passes them reaches the route:
+ * "passes the guard" is observed as the route's own answer — `400 VALIDATION_ERROR` for the four endpoints built
+ * so far (T-8b; the body is deliberately empty), and the JSON `404` for login and logout (T-9, not built yet). */
+const BUILT = new Set(["/api/v1/auth/teacher/register", "/api/v1/auth/verify-email", "/api/v1/auth/resend-verification", "/api/v1/auth/teacher/complete-registration"]);
 const passedStatus = (path: string): number => (BUILT.has(path) ? 400 : 404);
 const UNSAFE_PATHS = [
   "/api/v1/auth/teacher/register",
   "/api/v1/auth/verify-email",
   "/api/v1/auth/resend-verification",
+  "/api/v1/auth/teacher/complete-registration",
   "/api/v1/auth/login",
   "/api/v1/auth/logout",
 ];

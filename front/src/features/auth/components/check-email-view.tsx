@@ -20,15 +20,15 @@ export function CheckEmailView() {
       <Card className="space-y-6">
         <h1 className="text-2xl font-extrabold text-primary">{COPY.checkEmail.title}</h1>
 
-        <Alert variant="success">
+        <Alert variant="info">
           {pendingEmail ? (
             <p>
               {COPY.checkEmail.sentPrefix}{" "}
               {/* The address is an LTR island inside the RTL sentence. */}
               <bdi dir="ltr" className="font-semibold">
                 {pendingEmail}
-              </bdi>
-              .
+              </bdi>{" "}
+              {COPY.checkEmail.sentSuffix}
             </p>
           ) : (
             <p>{COPY.checkEmail.sentNoEmail}</p>
@@ -36,6 +36,7 @@ export function CheckEmailView() {
         </Alert>
 
         <p className="text-sm leading-7 text-muted">{COPY.checkEmail.steps}</p>
+        <p className="text-sm leading-7 text-muted">{COPY.checkEmail.haveAccount}</p>
         <p className="text-sm leading-7 text-muted">{COPY.checkEmail.ignoreNote}</p>
 
         {pendingEmail ? (

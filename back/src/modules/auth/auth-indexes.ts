@@ -43,10 +43,18 @@ export const SESSION_INDEXES: readonly IndexSpec[] = [
   { name: "expiresAt_1", key: { expiresAt: 1 }, expireAfterSeconds: SESSION_TTL_CLEANUP_SECONDS },
 ];
 
+/** Contract v0.4 §6.3a. The TTL index is cleanup only: validity is decided by comparing `expiresAt` with the clock. */
+export const PENDING_REGISTRATION_INDEXES: readonly IndexSpec[] = [
+  { name: "email_1", key: { email: 1 }, unique: true },
+  { name: "tokenHash_1", key: { tokenHash: 1 }, unique: true },
+  { name: "expiresAt_1", key: { expiresAt: 1 }, expireAfterSeconds: SESSION_TTL_CLEANUP_SECONDS },
+];
+
 export const AUTH_INDEXES: readonly CollectionIndexes[] = [
   { collection: COLLECTIONS.users, indexes: USER_INDEXES },
   { collection: COLLECTIONS.teacherProfiles, indexes: TEACHER_PROFILE_INDEXES },
   { collection: COLLECTIONS.sessions, indexes: SESSION_INDEXES },
+  { collection: COLLECTIONS.pendingRegistrations, indexes: PENDING_REGISTRATION_INDEXES },
 ];
 
 /** Mongoose's `schema.index(fields, options)` arguments for a spec. */

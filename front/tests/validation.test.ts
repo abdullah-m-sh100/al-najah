@@ -13,14 +13,17 @@ import {
   validateLogin,
   validateNewPassword,
   validatePhone,
-  validateRegistration,
+  validateCompletion,
+  validateEmailRequest,
   validateYearsOfExperience,
-  type RegistrationFormValues,
+  type CompletionFormValues,
 } from "../src/features/auth/validation.ts";
 
-const valid: RegistrationFormValues = {
+const EMAIL = "ahmed@example.com";
+const TOKEN = "q3R9mB0nT1vYk7d2Fz4sXw8uLpHcAe6JgN5oIiMtVbE";
+
+const valid: CompletionFormValues = {
   fullName: "أحمد محمود علي",
-  email: "ahmed@example.com",
   phone: "+201012345678",
   password: "Correct-Horse-9",
   confirmPassword: "Correct-Horse-9",
@@ -30,15 +33,30 @@ const valid: RegistrationFormValues = {
   bio: "معلم رياضيات للمرحلة الثانوية مهتم بالتحضير للاختبارات.",
 };
 
-const errorsOf = (patch: Partial<RegistrationFormValues>) => validateRegistration({ ...valid, ...patch }).errors;
+const errorsOf = (patch: Partial<CompletionFormValues>) => validateCompletion({ ...valid, ...patch }, EMAIL, TOKEN).errors;
 
-describe("validateRegistration", () => {
+describe("validateEmailRequest (step 1 of the email-first flow, contract v0.4 §4.1)", () => {
+  it("the payload is the email and NOTHING else", () => {
+    const { errors, payload } = validateEmailRequest({ email: "  Ahmed@Example.COM " });
+    assert.deepEqual(errors, {});
+    assert.deepEqual(payload, { email: "ahmed@example.com" });
+    assert.deepEqual(Object.keys(payload ?? {}), ["email"]);
+  });
+
+  it("reports the contract codes and returns no payload", () => {
+    assert.deepEqual(validateEmailRequest({ email: "" }), { errors: { email: "required" }, payload: null });
+    assert.deepEqual(validateEmailRequest({ email: "not-an-email" }), { errors: { email: "invalid_email" }, payload: null });
+    assert.equal(validateEmailRequest({ email: `${"a".repeat(250)}@x.com` }).errors.email, "too_long");
+  });
+});
+
+describe("validateCompletion (step 3, contract v0.4 §4.3a)", () => {
   it("accepts a valid form and builds the exact API payload (no confirmPassword)", () => {
-    const { errors, payload } = validateRegistration(valid);
+    const { errors, payload } = validateCompletion(valid, EMAIL, TOKEN);
     assert.deepEqual(errors, {});
     assert.deepEqual(payload, {
+      token: TOKEN,
       fullName: "أحمد محمود علي",
-      email: "ahmed@example.com",
       phone: "+201012345678",
       password: "Correct-Horse-9",
       subjects: ["الرياضيات", "الفيزياء"],
@@ -47,26 +65,25 @@ describe("validateRegistration", () => {
       bio: "معلم رياضيات للمرحلة الثانوية مهتم بالتحضير للاختبارات.",
     });
     assert.equal("confirmPassword" in (payload ?? {}), false);
+    assert.equal("email" in (payload ?? {}), false); // the email comes from the token, never from the form
   });
 
-  it("normalises before sending: email lower-cased, spaces collapsed, Arabic digits and 00 prefix handled", () => {
-    const { payload } = validateRegistration({
+  it("normalises before sending: spaces collapsed, Arabic digits and 00 prefix handled", () => {
+    const { payload } = validateCompletion({
       ...valid,
       fullName: "  أحمد   محمود  علي ",
-      email: "  Ahmed@Example.COM ",
       phone: "٠٠٢٠١٠١٢٣٤٥٦٧٨",
       yearsOfExperience: " ٨ ",
       subjects: ["الرياضيات", "  الرياضيات ", "رياضيات   متقدمة", ""],
-    });
+    }, EMAIL, TOKEN);
     assert.equal(payload?.fullName, "أحمد محمود علي");
-    assert.equal(payload?.email, "ahmed@example.com");
     assert.equal(payload?.phone, "+201012345678");
     assert.equal(payload?.yearsOfExperience, 8);
     assert.deepEqual(payload?.subjects, ["الرياضيات", "رياضيات متقدمة"]);
   });
 
   it("returns no payload when anything is wrong", () => {
-    assert.equal(validateRegistration({ ...valid, bio: "" }).payload, null);
+    assert.equal(validateCompletion({ ...valid, bio: "" }, EMAIL, TOKEN).payload, null);
   });
 
   it("AC-REG-07 codes: fullName", () => {
@@ -81,11 +98,8 @@ describe("validateRegistration", () => {
     assert.equal(errorsOf({ fullName: "Anne-Marie O'Neil Jr." }).fullName, undefined);
   });
 
-  it("AC-REG-07 codes: email, phone", () => {
-    assert.equal(errorsOf({ email: "not-an-email" }).email, "invalid_email");
-    assert.equal(errorsOf({ email: "a@b" }).email, "invalid_email");
-    assert.equal(errorsOf({ email: "" }).email, "required");
-    assert.equal(errorsOf({ email: "a".repeat(250) + "@x.com" }).email, "too_long");
+  it("AC-CMP-04 codes: phone (the email is validated by the request step)", () => {
+    assert.equal(validateEmailRequest({ email: "a@b" }).errors.email, "invalid_email");
     assert.equal(errorsOf({ phone: "0101234567" }).phone, "invalid_phone");
     assert.equal(errorsOf({ phone: "+0123456789" }).phone, "invalid_phone");
     assert.equal(errorsOf({ phone: "+12345" }).phone, "invalid_phone");
@@ -136,8 +150,13 @@ describe("validateRegistration", () => {
   });
 
   it("reports every error at once, not just the first", () => {
-    const { errors } = validateRegistration({ ...valid, fullName: "", email: "x", phone: "1", bio: "" });
-    assert.deepEqual(Object.keys(errors).sort(), ["bio", "email", "fullName", "phone"]);
+    const { errors } = validateCompletion({ ...valid, fullName: "", phone: "1", bio: "" }, EMAIL, TOKEN);
+    assert.deepEqual(Object.keys(errors).sort(), ["bio", "fullName", "phone"]);
+  });
+
+  it("the password must not equal the local part of the email the token belongs to", () => {
+    assert.equal(validateCompletion({ ...valid, password: "ahmed1234", confirmPassword: "ahmed1234" }, "ahmed1234@example.com", TOKEN).errors.password, "weak_password");
+    assert.equal(validateCompletion({ ...valid, password: "ahmed1234", confirmPassword: "ahmed1234" }, EMAIL, TOKEN).errors.password, undefined);
   });
 });
 

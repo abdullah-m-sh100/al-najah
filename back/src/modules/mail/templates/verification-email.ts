@@ -5,6 +5,9 @@
  * logs or stores anything, so the verification link (which carries the secret token) never leaves it
  * except inside the returned bodies.
  *
+ * v0.4 (email-first registration): the link only proves ownership of the address; the account is created later,
+ * from the data the recipient types on the Frontend, so this message asks for nothing but a click.
+ *
  * Contract points enforced here and in `tests/verification-email.test.ts`:
  *  - Arabic subject, HTML with `lang="ar" dir="rtl"`, plain-text alternative, no English sentence;
  *  - the link appears exactly once in each body, inside an LTR island;
@@ -45,7 +48,7 @@ export interface RenderedEmail {
 }
 
 /** Fixed subject: no name, no token, nothing that varies. */
-export const VERIFICATION_SUBJECT = `تفعيل بريدك الإلكتروني في ${PLATFORM_NAME}`;
+export const VERIFICATION_SUBJECT = `تأكيد بريدك الإلكتروني لإكمال التسجيل في ${PLATFORM_NAME}`;
 
 /** Left-to-right isolate marks: keep a URL intact inside right-to-left text. */
 const LTR_OPEN = "⁦";
@@ -117,12 +120,12 @@ export function renderVerificationEmail(input: VerificationEmailInput): Rendered
   const validity = arabicValidity(input.expiresInHours);
 
   const greeting = name === "" ? "مرحبًا بك،" : `مرحبًا ${name}،`;
-  const intro = `شكرًا لانضمامك إلى ${PLATFORM_NAME}. لإكمال إنشاء حسابك نحتاج إلى التأكد من أن هذا البريد الإلكتروني يخصّك.`;
-  const action = "اضغط على الزر التالي لتفعيل بريدك الإلكتروني:";
-  const buttonLabel = "تفعيل البريد الإلكتروني";
+  const intro = `تلقينا طلبًا لإنشاء حساب معلم في ${PLATFORM_NAME} باستخدام هذا البريد الإلكتروني. قبل المتابعة نحتاج إلى التأكد من أن هذا البريد يخصّك.`;
+  const action = "اضغط على الزر التالي لتأكيد بريدك الإلكتروني ثم أكمل بياناتك واختر كلمة المرور:";
+  const buttonLabel = "إكمال التسجيل";
   const expiry = `تنبيه: صلاحية الرابط ${validity} من وقت إرسال هذه الرسالة، ويمكن استخدامه مرة واحدة فقط. إذا انتهت صلاحيته فاطلب رابطًا جديدًا من صفحة التسجيل.`;
-  const afterVerify = "بعد التفعيل ستقوم إدارة المنصة بمراجعة طلبك قبل تفعيل ميزات المعلم، وسنعرض لك حالة الطلب عند تسجيل الدخول.";
-  const ignore = `إذا لم تقم أنت بإنشاء حساب في ${PLATFORM_NAME} فتجاهل هذه الرسالة ولا تضغط على الرابط؛ لن يتم تفعيل أي شيء ولن يتغير شيء في بريدك.`;
+  const afterVerify = "لن يُنشأ حسابك إلا بعد أن تُكمل بياناتك وتختار كلمة المرور بنفسك، وبعدها ستراجع إدارة المنصة طلبك قبل تفعيل ميزات المعلم.";
+  const ignore = `إذا لم تطلب أنت إنشاء حساب في ${PLATFORM_NAME} فتجاهل هذه الرسالة ولا تضغط على الرابط؛ لن يتم إنشاء أي حساب ولن يتغير شيء.`;
   const fallbackText = "إن لم يعمل الزر، انسخ الرابط الموجود في النسخة النصية من هذه الرسالة والصقه في المتصفح.";
   const footer = `${PLATFORM_NAME} — منصة تعليمية للمعلمين والطلاب`;
   const automatic = "هذه رسالة آلية، يرجى عدم الرد عليها.";

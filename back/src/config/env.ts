@@ -39,6 +39,13 @@ const envSchema = z
     // --- T-1b (contract §2.5 A-12, §2.14.3 A-13) ---
     // How long a never-verified account may exist before the sweeper removes it.
     UNVERIFIED_ACCOUNT_TTL_HOURS: z.coerce.number().int().min(24).max(720).default(72),
+    // Local-only manual testing of verification emails (contract v0.4). Off by default. When "true" the development
+    // mail stand-in writes each email to a git-ignored folder instead of only logging a masked line. It can never be
+    // on in production (see the refinement below) and has no HTTP exposure.
+    MAIL_LOCAL_OUTBOX: z
+      .enum(["true", "false"], { error: 'must be "true" or "false"' })
+      .default("false")
+      .transform((value) => value === "true"),
     // Unset (or blank) = the API is not behind a proxy. Only `loopback` or a whole number of
     // trusted proxy hops is accepted: `true`, `*`, address lists and anything else would let a
     // client forge its IP and walk around the IP rate limits. The error never echoes the value.
@@ -64,6 +71,11 @@ const envSchema = z
   .refine((value) => value.UNVERIFIED_ACCOUNT_TTL_HOURS >= value.EMAIL_VERIFICATION_TTL_HOURS, {
     path: ["UNVERIFIED_ACCOUNT_TTL_HOURS"],
     message: "must not be less than EMAIL_VERIFICATION_TTL_HOURS",
+  })
+  // A mail outbox holds verification links: it must not exist where real users are.
+  .refine((value) => !(value.NODE_ENV === "production" && value.MAIL_LOCAL_OUTBOX), {
+    path: ["MAIL_LOCAL_OUTBOX"],
+    message: "is a local development aid and is not allowed when NODE_ENV=production",
   })
   // The `__Host-` prefix makes a browser refuse the cookie unless it is `Secure`, and `Secure` is only
   // set in production (plain http://localhost in development). Prefixes are case-insensitive.

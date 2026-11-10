@@ -86,7 +86,7 @@ export function TagInput({
       </div>
 
       {items.length === 0 ? (
-        <p className="text-sm text-muted">{COPY.register.subjectsEmpty}</p>
+        <p className="text-sm text-muted">{COPY.complete.subjectsEmpty}</p>
       ) : (
         <ul className="flex flex-wrap gap-2" aria-label={label}>
           {items.map((item, index) => (

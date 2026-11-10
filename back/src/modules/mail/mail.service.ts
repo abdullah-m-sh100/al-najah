@@ -1,5 +1,6 @@
 import type { Env } from "../../config/env.js";
 import { logger } from "../../utils/logger.js";
+import { LocalOutboxMailService } from "./local-outbox.js";
 import { renderVerificationEmail, type RenderedEmail } from "./templates/verification-email.js";
 
 /**
@@ -9,7 +10,8 @@ import { renderVerificationEmail, type RenderedEmail } from "./templates/verific
 
 export interface VerificationEmail {
   to: string;
-  fullName: string;
+  /** Unknown at the request step of the email-first flow (v0.4): the greeting is then neutral. */
+  fullName?: string;
   /** Link containing the single-use token. Secret: only ever put in the email itself. */
   verificationUrl: string;
   /** Lifetime of the link in hours, shown in the email (`EMAIL_VERIFICATION_TTL_HOURS`). Default 24 (§2.5). */
@@ -19,7 +21,7 @@ export interface VerificationEmail {
 /** What every provider hands to its transport: the Arabic template of T-14 (§12 L-5). */
 export function renderVerificationMessage(message: VerificationEmail): RenderedEmail {
   return renderVerificationEmail({
-    fullName: message.fullName,
+    fullName: message.fullName ?? "",
     verificationUrl: message.verificationUrl,
     expiresInHours: message.expiresInHours ?? 24,
   });
@@ -97,13 +99,21 @@ export class UnconfiguredMailService implements MailService {
   }
 }
 
-export function createMailService(nodeEnv: Env["NODE_ENV"]): MailService {
+export interface MailServiceOptions {
+  /** Development only: write each email to the local outbox folder (never honoured in production or tests). */
+  localOutbox?: boolean;
+  /** Test hook for the outbox folder. */
+  localOutboxDir?: string;
+}
+
+export function createMailService(nodeEnv: Env["NODE_ENV"], options: MailServiceOptions = {}): MailService {
   switch (nodeEnv) {
     case "production":
+      // Whatever the options say: no outbox, no printing, no sending until a provider is chosen (OD-03).
       return new UnconfiguredMailService();
     case "test":
       return new InMemoryMailService();
     default:
-      return new DevelopmentMailService();
+      return options.localOutbox ? new LocalOutboxMailService(options.localOutboxDir) : new DevelopmentMailService();
   }
 }

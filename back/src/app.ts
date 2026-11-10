@@ -51,6 +51,7 @@ export function createApp(options: AppOptions = {}): Express {
   const limits = createAuthRateLimiters();
   app.use(`${AUTH_MOUNT_PATH}/teacher/register`, limits.register.middleware);
   app.use(`${AUTH_MOUNT_PATH}/verify-email`, limits.verifyEmail.middleware);
+  app.use(`${AUTH_MOUNT_PATH}/teacher/complete-registration`, limits.completeRegistration.middleware);
   app.use(`${AUTH_MOUNT_PATH}/resend-verification`, limits.resendVerification.middleware);
   app.use(`${AUTH_MOUNT_PATH}/login`, limits.login.middleware);
   app.use(`${AUTH_MOUNT_PATH}/logout`, limits.logout.middleware);

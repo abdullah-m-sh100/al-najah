@@ -24,9 +24,20 @@ export type GradeLevel =
   | `grade_${1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12}`
   | "university";
 
+/** POST /auth/teacher/register — the ONLY field (contract v0.4 §4.1). No password, no profile. */
 export interface RegisterTeacherRequest {
-  fullName: string;
   email: string;
+}
+
+/** `data` of register (202) and resend-verification (200): always `{ accepted: true }` (§4.1, §4.3). */
+export interface RegisterTeacherResponse {
+  accepted: boolean;
+}
+
+/** POST /auth/teacher/complete-registration (§4.3a). The email is not a field: it comes from the token. */
+export interface CompleteTeacherRegistrationRequest {
+  token: string;
+  fullName: string;
   phone: string; // E.164, e.g. "+201012345678"
   password: string;
   subjects: string[];
@@ -73,10 +84,10 @@ export interface AuthResponse {
   user: AuthUser;
 }
 
+/** `data` of verify-email (§4.2): the email the token was sent to. The token is NOT consumed. */
 export interface VerifyEmailResponse {
   email: string;
-  role: UserRole;
-  status: AccountStatus;
+  role: "teacher";
 }
 
 /** `data` of the resend-verification response (§4.3): always `{ accepted: true }`. */

@@ -15,7 +15,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "db:inspect-users": "tsx src/maintenance/inspect-users.ts",
-    "db:ensure-indexes": "tsx src/maintenance/ensure-indexes.ts"
+    "db:ensure-indexes": "tsx src/maintenance/ensure-indexes.ts",
+    "mail:outbox": "tsx src/maintenance/mail-outbox.ts"
   },
   "dependencies": {
     "argon2": "0.45.2",

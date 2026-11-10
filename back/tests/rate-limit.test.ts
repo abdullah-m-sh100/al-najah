@@ -241,6 +241,7 @@ describe("contract presets on the real app (AC-REG-09, AC-VER-08 IP part, AC-COR
     ["login", "/api/v1/auth/login", 10],
     ["verify-email", "/api/v1/auth/verify-email", 20],
     ["resend-verification", "/api/v1/auth/resend-verification", 5],
+    ["complete-registration", "/api/v1/auth/teacher/complete-registration", 20],
     ["logout", "/api/v1/auth/logout", 120],
   ])("%s: request number max+1 → 429 RATE_LIMITED with details.retryAfterSeconds", async (_name, path, max) => {
     const app = createApp();

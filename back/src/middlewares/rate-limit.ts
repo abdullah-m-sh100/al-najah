@@ -161,6 +161,8 @@ export function createAuthRateLimiters(now?: () => number) {
     register: createRateLimiter({ ...common, name: "register", windowMs: HOUR, max: 5 }),
     login: createRateLimiter({ ...common, name: "login", windowMs: 15 * MINUTE, max: 10 }),
     verifyEmail: createRateLimiter({ ...common, name: "verify-email", windowMs: HOUR, max: 20 }),
+    /** Contract v0.4 §2.10: each valid attempt hashes a password, so it has its own IP limit. */
+    completeRegistration: createRateLimiter({ ...common, name: "complete-registration", windowMs: HOUR, max: 20 }),
     resendVerification: createRateLimiter({ ...common, name: "resend-verification", windowMs: HOUR, max: 5 }),
     logout: createRateLimiter({ ...common, name: "logout", windowMs: MINUTE, max: 120 }),
     me: createRateLimiter({

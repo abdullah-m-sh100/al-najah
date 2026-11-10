@@ -1,4 +1,11 @@
-import type { ApiFieldIssue, FieldIssueCode, GradeLevel, LoginRequest, RegisterTeacherRequest } from "./types";
+import type {
+  ApiFieldIssue,
+  CompleteTeacherRegistrationRequest,
+  FieldIssueCode,
+  GradeLevel,
+  LoginRequest,
+  RegisterTeacherRequest,
+} from "./types";
 
 /**
  * Client-side validation — mirrors the server rules of contract §4.1 and §2.7.4 so users get instant feedback.
@@ -162,9 +169,26 @@ export function validateSubject(subject: string): ClientFieldCode | undefined {
 
 // ---------------------------------------------------------------- forms
 
-export interface RegistrationFormValues {
-  fullName: string;
+/** Step 1 of the email-first flow: the email is the only field (contract v0.4 §4.1). */
+export interface EmailRequestValues {
   email: string;
+}
+
+export interface ValidationResult<T> {
+  errors: FieldErrors;
+  /** Present only when `errors` is empty. */
+  payload: T | null;
+}
+
+export function validateEmailRequest(values: EmailRequestValues): ValidationResult<RegisterTeacherRequest> {
+  const email = validateEmail(values.email);
+  if (email.error) return { errors: { email: email.error }, payload: null };
+  return { errors: {}, payload: { email: email.value } };
+}
+
+/** Step 3: everything the teacher chooses after the mailbox was proven. The email is shown, not typed. */
+export interface CompletionFormValues {
+  fullName: string;
   phone: string;
   password: string;
   confirmPassword: string;
@@ -174,25 +198,25 @@ export interface RegistrationFormValues {
   bio: string;
 }
 
-export interface ValidationResult<T> {
-  errors: FieldErrors;
-  /** Present only when `errors` is empty. */
-  payload: T | null;
-}
-
-export function validateRegistration(values: RegistrationFormValues): ValidationResult<RegisterTeacherRequest> {
+/**
+ * Validates the completion form. `email` is the address the token belongs to (returned by verify-email); it is
+ * used only for the rule "the password must not equal the email's local part" and is never sent back.
+ * `token` goes into the payload untouched.
+ */
+export function validateCompletion(
+  values: CompletionFormValues,
+  email: string,
+  token: string,
+): ValidationResult<CompleteTeacherRegistrationRequest> {
   const errors: FieldErrors = {};
 
   const fullName = validateFullName(values.fullName);
   if (fullName.error) errors.fullName = fullName.error;
 
-  const email = validateEmail(values.email);
-  if (email.error) errors.email = email.error;
-
   const phone = validatePhone(values.phone);
   if (phone.error) errors.phone = phone.error;
 
-  const passwordError = validateNewPassword(values.password, email.value, phone.value);
+  const passwordError = validateNewPassword(values.password, email, phone.value);
   if (passwordError) errors.password = passwordError;
   if (values.confirmPassword !== values.password) errors.confirmPassword = "password_mismatch";
 
@@ -218,8 +242,8 @@ export function validateRegistration(values: RegistrationFormValues): Validation
   return {
     errors,
     payload: {
+      token,
       fullName: fullName.value,
-      email: email.value,
       phone: phone.value,
       password: values.password,
       subjects,
