@@ -67,3 +67,10 @@ export const LIMITS = {
 
 /** Seconds the database may keep a dead session before its TTL monitor removes it (§6.3: cleanup only). */
 export const SESSION_TTL_CLEANUP_SECONDS = 86_400;
+
+/**
+ * Contract v0.4 §2.9 and assumption A-9: an orphan teacher profile (its user does not exist) is deleted by the
+ * T-10 maintenance command only once it is STRICTLY older than this many hours. The grace period is what keeps the
+ * command away from a registration in flight: a profile and its user are written milliseconds apart.
+ */
+export const ORPHAN_PROFILE_GRACE_HOURS = 24;

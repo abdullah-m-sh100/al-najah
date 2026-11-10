@@ -9,7 +9,8 @@
 | **Last pass (S1-DEC-01)** | **Documentation only.** No application code, dependency or branch was touched; the test counts in §3 are from the previous code pass. |
 | **Code pass (BE-02A)** | T-1b implemented and the read-only inspection of `alnajah_dev.users` run. Backend: typecheck ✅, build ✅, **449 tests passed** in 14 files. Details: [`be-02a-t1b-and-users-inspection-report.md`](be-02a-t1b-and-users-inspection-report.md). |
 | **Code pass (FE-02A)** | Frontend part of T-13 and F-6: `AuthProvider`, guards, registration, login, verification, pending/rejected/suspended screens. Frontend: typecheck ✅, lint ✅, **62 tests**, build ✅; 77 browser checks against a **mock** API. |
-| **Latest code pass (S1-UNIFIED-04, 2026-11-10)** | Checkpoint `5224f79`, then **F-5** (failure-only login limits) and **T-9** (`POST /auth/login`, `POST /auth/logout`, `GET /auth/me`). Backend: typecheck ✅, build ✅, **1090 tests passed** in 30 files (998 before). Frontend: typecheck ✅, lint ✅, **72 tests** ✅, build ✅ — **no Frontend change was needed**. **59/59 real-browser checks** (real Next.js + real API + `alnajah_test`, no mock): register → verify → complete → login → refresh → logout. **Nothing was written to `alnajah_dev`.** Work after the checkpoint is not committed. Details in §13. |
+| **Latest code pass (S1-UNIFIED-05, 2026-11-10)** | Checkpoint `4cde413` (login and session APIs), then **T-10** (`npm run auth:cleanup`: dry run by default; deletes only Sprint 1 orphan teacher profiles strictly older than 24 h, reports everything else) and the Sprint 1 final verification. Backend: typecheck ✅, build ✅, **1160 tests passed** in 32 files (1090 before). Frontend unchanged: typecheck ✅, lint ✅, **72 tests** ✅, build ✅. **Real browser E2E 59/59** re-run on `alnajah_test`. **Nothing was written to `alnajah_dev`** (read-only checks only). Acceptance matrix and verdict in `sprint1-final-verification.md`. Work after the checkpoint is not committed. |
+| **Code pass (S1-UNIFIED-04, 2026-11-10)** | Checkpoint `5224f79`, then **F-5** (failure-only login limits) and **T-9** (`POST /auth/login`, `POST /auth/logout`, `GET /auth/me`). Backend: typecheck ✅, build ✅, **1090 tests passed** in 30 files (998 before). Frontend: typecheck ✅, lint ✅, **72 tests** ✅, build ✅ — **no Frontend change was needed**. **59/59 real-browser checks** (real Next.js + real API + `alnajah_test`, no mock): register → verify → complete → login → refresh → logout. **Nothing was written to `alnajah_dev`.** Work after the checkpoint is not committed. Details in §13. |
 | **Code pass (S1-UNIFIED-03, 2026-11-10)** | Checkpoint `1209149`, then **RB-1 resolved by email-first registration** (contract **v0.4**, decision D-21): new `pendingRegistrations` collection, `POST /auth/teacher/complete-registration`, a read-only `verify-email`, an email-only `register`, Frontend flow, local mail outbox. Backend: typecheck ✅, build ✅, **998 tests passed** in 27 files (948 before). Frontend: typecheck ✅, lint ✅, **72 tests** ✅, build ✅. **37/37 real-browser checks against the real API on `alnajah_test`.** **Nothing was written to `alnajah_dev`.** Work after the checkpoint is not committed. Details in §12. |
 | **Code pass (S1-UNIFIED-02, 2026-11-10)** | Local checkpoint commit `abae06b`, then **T-14** (Arabic verification email) and **T-8** (`POST /auth/teacher/register`, `POST /auth/verify-email`, `POST /auth/resend-verification`). Backend: typecheck ✅, build ✅, **948 tests passed** in 25 files (688 before). Frontend: typecheck ✅, lint ✅, **62 tests** ✅, build ✅, not modified. **Nothing was written to `alnajah_dev`.** Work after the checkpoint is not committed. Details in §11. **Release blocker RB-1 (account pre-hijacking) is open (§11.4).** |
 | **Code pass (S1-UNIFIED-01, 2026-11-10)** | **T-5** (models), **T-6** (`PasswordHasher`, `argon2@0.45.2`), **T-7** (session service, `requireAuth`/`requireRole`/`requireApproved`, `isFrontendInitiated`, `toAuthUser`), the explicit **`db:ensure-indexes`** command (rest of T-5a) and the user/session fixtures (T-12). Backend: typecheck ✅, build ✅, **688 tests passed** in 21 files (+239). Frontend re-verified unchanged. **Nothing was written to `alnajah_dev`.** Nothing is committed. Details in §10. |
@@ -56,10 +57,10 @@ Legend: ✅ done and verified · ◐ partly done · **ready** = nothing blocks s
 | T-8 | Register, verify, resend — v0.3 design | superseded | replaced by T-8b (§12); the v0.3 code and tests were removed |
 | **T-8b** | **Email-first registration (v0.4)** | ✅ | four POST endpoints, `pendingRegistrations`, Frontend flow, local outbox; **RB-1 resolved** (§12.3) |
 | T-9 | Login, logout, me | ✅ | `POST /auth/login`, `POST /auth/logout`, `GET /auth/me`; AC-LOG-*, AC-ME-*, AC-RL-*, AC-CSRF-09/10 covered (§13) |
-| T-10 | Sweeper: orphan profiles + unverified expiry | **ready** after T-5 | |
+| T-10 | Sweeper: orphan profiles; integrity report | ✅ | `npm run auth:cleanup` (§14). Stale `pending_verification` users are **reported, not deleted** (deferred to Sprint 3) |
 | T-11 | Admin bootstrap CLI | *Sprint 2* | OD-09b |
 
-**Recommended order (done: T-1b, T-5a, T-5, T-6, T-7, T-14, T-8b, F-5, T-9, F-6, T-13):** T-10 → run `db:ensure-indexes` on `alnajah_dev` after the owner's go-ahead → Sprint 1 closing review.
+**Recommended order (done: T-1b, T-5a, T-5, T-6, T-7, T-14, T-8b, F-5, T-9, T-10, F-6, T-13):** owner-approved `db:ensure-indexes` on `alnajah_dev` + re-run of the E2E on the migrated database → Sprint 2 (first task T-11).
 
 ## 3. Verification results (previous code pass; unchanged since)
 
@@ -388,3 +389,36 @@ Headless Chrome → the production Next.js build → the real compiled API → M
 ### 13.7 Remaining for Sprint 1
 
 **T-10** (the sweeper: orphan profiles only now); the owner-approved run of `db:ensure-indexes` on `alnajah_dev` (10 indexes); a real approved-only endpoint check once one exists. Sprint 2 (admin approval, first admin) is not started. The work after checkpoint `5224f79` is uncommitted.
+
+## 14. S1-UNIFIED-05 — T-10 cleanup command, checkpoint, final verification (2026-11-10)
+
+### 14.1 Checkpoint
+
+The S1-UNIFIED-04 work was re-verified (backend 1090/1090, frontend 72/72, typecheck/lint/build green; no secret; `back/.env` and `back/.local-mail/` ignored) and committed locally as **`4cde413` — `chore(auth): checkpoint login and session APIs`**. Not pushed. The T-10 work below is not committed.
+
+### 14.2 T-10 — `npm run auth:cleanup` (contract §2.9, AC-REG-12)
+
+| | |
+| --- | --- |
+| Default | **Dry run**: reads, reports, changes nothing (the store opened for a dry run throws if asked to delete) |
+| `--execute` | Allowed on `*_test` databases, or on any other when `--confirm-database <exact name>` matches. **Refused when `NODE_ENV=production`, no override.** Refusals happen before any connection |
+| Deletes | Only a Sprint 1 `teacherProfiles` document that is well-formed, has **no user**, and is **strictly older than 24 h** (assumption A-9). Conditional delete on id, `userId`, marker and age; user re-checked just before the delete and once after |
+| Reports only | Teacher users without a profile (ids), malformed profiles, legacy profiles/teachers, stale `pending_verification` users, expired `pendingRegistrations` (left to the TTL index) |
+| Never touches | `users`, `sessions`, `pendingRegistrations`, other collections, legacy documents |
+| Limits | 100 deletions per run (`--max-delete`); run again to continue. Exit: 0 clean · 1 error/race · 2 refused · 3 integrity findings |
+
+Files: `src/maintenance/orphan-cleanup.ts`, `src/maintenance/auth-cleanup.ts`, `ORPHAN_PROFILE_GRACE_HOURS` in `auth.constants.ts`, script in `package.json`; tests `tests/auth-cleanup.test.ts` (61) and `tests/sprint1-acceptance-gaps.test.ts` (9: AC-RL-04, AC-SES-04, AC-LANG-05). No dependency added; contract not edited.
+
+**Decisions on ambiguity (for review):** exactly-24-h-old is kept (strictly older is deleted); stale `pending_verification` users are reported, not deleted; the v0.3 expiry of unverified teachers is not revived. **The one unclosable race** on a standalone MongoDB ("no user" and "delete" cannot be one step) is covered by the 24 h grace and by after-the-fact detection (`raceDetected`), not by atomicity — see `sprint1-final-verification.md` §2.4.
+
+### 14.3 Results
+
+Backend typecheck ✅, build ✅, **1160 passed** in 32 files, two consecutive full runs; frontend 72/72 and typecheck/lint/build ✅ (unchanged); compiled ESM imports ✅; compiled CLI run on `alnajah_test` ✅ (dry run changed nothing, `--execute` deleted exactly the old orphan, a second run deleted nothing); **real-browser E2E 59/59**. `alnajah_dev` (read-only checks): `users` with 0 documents, other collections absent, **10 indexes to create, 0 conflicts**; nothing written or created.
+
+### 14.4 Acceptance and readiness
+
+Full matrix in `sprint1-final-verification.md` §9: 128 criteria — **PASS 124, PARTIAL 3** (AC-CSRF-13, AC-LANG-04, AC-MAN-03), **NOT TESTED 1** (AC-DEV-01, optional proxy), FAIL 0, BLOCKED 0. Implementation complete and locally ready; **not production ready** (mail provider, domains/`Secure` cookies over HTTPS, security headers, production database, in-memory rate limits, no admin bootstrap).
+
+### 14.5 Remaining
+
+Owner approval for `db:ensure-indexes` on `alnajah_dev`; the G-B deployment gates; OD-06/07/08; Sprint 2 (T-11 admin bootstrap, approval). Sprint 2 is not started.

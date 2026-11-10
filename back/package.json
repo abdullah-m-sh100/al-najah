@@ -16,6 +16,7 @@
     "test:watch": "vitest",
     "db:inspect-users": "tsx src/maintenance/inspect-users.ts",
     "db:ensure-indexes": "tsx src/maintenance/ensure-indexes.ts",
+    "auth:cleanup": "tsx src/maintenance/auth-cleanup.ts",
     "mail:outbox": "tsx src/maintenance/mail-outbox.ts"
   },
   "dependencies": {
