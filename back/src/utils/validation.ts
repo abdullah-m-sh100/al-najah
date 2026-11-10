@@ -25,6 +25,9 @@ const MESSAGES: Record<FieldIssueCode, string> = {
   unrecognized_key: "Unrecognized field",
 };
 
+/** The fixed developer-facing text of a code (never contains a submitted value). */
+export const fieldIssueMessage = (code: FieldIssueCode): string => MESSAGES[code];
+
 const isFieldIssueCode = (value: unknown): value is FieldIssueCode =>
   typeof value === "string" && (FIELD_ISSUE_CODES as readonly string[]).includes(value);
 

@@ -67,15 +67,27 @@ describe("createMailService picks the stand-in by environment", () => {
   });
 });
 
-describe("DevelopmentMailService", () => {
-  it("prints the recipient and the link (development only)", async () => {
-    const info = vi.spyOn(logger, "info").mockImplementation(() => undefined);
+describe("DevelopmentMailService (T-14: nothing secret is ever printed)", () => {
+  it("logs a masked recipient only — never the link, the token or the full address", async () => {
+    const spies = spyOnEverything();
+    const info = spies[0] as ReturnType<typeof vi.spyOn>;
 
     await new DevelopmentMailService().sendVerificationEmail(message());
 
     expect(info).toHaveBeenCalledTimes(1);
-    expect(String(info.mock.calls[0]?.[0])).toContain(`verify-email?token=${TOKEN}`);
-    expect(String(info.mock.calls[0]?.[0])).toContain("ahmed@example.com");
+    const line = String(info.mock.calls[0]?.[0]);
+    expect(line).toContain("a***@example.com");
+    for (const spy of spies) {
+      const everything = JSON.stringify(spy.mock.calls);
+      expect(everything).not.toContain(TOKEN);
+      expect(everything).not.toContain("verify-email");
+      expect(everything).not.toContain("ahmed@example.com");
+      expect(everything).not.toContain("Ahmed");
+    }
+  });
+
+  it("still renders the message, so a broken template or link fails in development too", async () => {
+    await expect(new DevelopmentMailService().sendVerificationEmail(message("javascript:alert(1)"))).rejects.toThrow(/http or https/);
   });
 });
 

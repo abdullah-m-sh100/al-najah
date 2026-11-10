@@ -8,9 +8,15 @@ import { errorHandler } from "./middlewares/error-handler.js";
 import { notFoundHandler } from "./middlewares/not-found.js";
 import { createAuthRateLimiters } from "./middlewares/rate-limit.js";
 import { noStore, originGuard, requireJsonContentType } from "./middlewares/security.js";
-import { apiV1Router } from "./modules/index.js";
+import type { AuthServices } from "./modules/auth/auth.routes.js";
+import { createApiV1Router } from "./modules/index.js";
 
-export function createApp(): Express {
+export interface AppOptions {
+  /** Replaces the default authentication services (tests: clock, mail stand-in, fault injection). */
+  auth?: AuthServices;
+}
+
+export function createApp(options: AppOptions = {}): Express {
   const app = express();
 
   app.disable("x-powered-by");
@@ -52,7 +58,7 @@ export function createApp(): Express {
 
   configureBodyParsers(app);
 
-  app.use("/api/v1", apiV1Router);
+  app.use("/api/v1", createApiV1Router(options.auth));
 
   app.use(notFoundHandler);
   app.use(errorHandler);

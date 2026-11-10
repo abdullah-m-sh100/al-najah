@@ -245,7 +245,9 @@ describe("contract presets on the real app (AC-REG-09, AC-VER-08 IP part, AC-COR
   ])("%s: request number max+1 → 429 RATE_LIMITED with details.retryAfterSeconds", async (_name, path, max) => {
     const app = createApp();
 
-    for (let i = 0; i < max; i++) expect((await post(app, path)).status).toBe(404); // guards passed, route not built yet
+    // guards passed: the route answers 400 (built, empty body) or the JSON 404 (login/logout: T-9, not built yet)
+    const built = !path.endsWith("/login") && !path.endsWith("/logout");
+    for (let i = 0; i < max; i++) expect((await post(app, path)).status).toBe(built ? 400 : 404);
     const blocked = await post(app, path);
 
     expect(blocked.status).toBe(429);
@@ -281,7 +283,7 @@ describe("contract presets on the real app (AC-REG-09, AC-VER-08 IP part, AC-COR
   it("each createApp() has its own state", async () => {
     const first = createApp();
     for (let i = 0; i < 6; i++) await post(first, "/api/v1/auth/teacher/register");
-    expect((await post(createApp(), "/api/v1/auth/teacher/register")).status).toBe(404);
+    expect((await post(createApp(), "/api/v1/auth/teacher/register")).status).toBe(400); // passed the limiter: validation answers
   });
 
   it("requests rejected by the origin or content-type guards do not consume the budget", async () => {
@@ -289,7 +291,7 @@ describe("contract presets on the real app (AC-REG-09, AC-VER-08 IP part, AC-COR
     for (let i = 0; i < 20; i++) await post(app, "/api/v1/auth/teacher/register", "http://evil.example"); // 403
     for (let i = 0; i < 20; i++) await request(app).post("/api/v1/auth/teacher/register").set("Origin", FRONTEND); // 415
 
-    expect((await post(app, "/api/v1/auth/teacher/register")).status).toBe(404);
+    expect((await post(app, "/api/v1/auth/teacher/register")).status).toBe(400); // budget intact: validation answers
   });
 
   it("only the endpoint's own method is limited, and sub-paths are not", async () => {

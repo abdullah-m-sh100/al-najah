@@ -10,8 +10,11 @@ import { isOriginAllowed } from "../src/middlewares/security.js";
 const FRONTEND = "http://localhost:3000";
 const COOKIE = "alnajah_sid=q3R9mB0nT1vYk7d2Fz4sXw8uLpHcAe6JgN5oIiMtVbE";
 
-/** The five unsafe endpoints of Sprint 1. They do not exist yet: guards run before routing, so a
- * request that passes them ends in the JSON 404, which is how "passes the guard" is observed. */
+/** The five unsafe endpoints of Sprint 1. Guards run before routing, so a request that passes them reaches the route:
+ * "passes the guard" is observed as the route's own answer — `400 VALIDATION_ERROR` for the three endpoints built
+ * so far (T-8; the body is deliberately empty), and the JSON `404` for login and logout (T-9, not built yet). */
+const BUILT = new Set(["/api/v1/auth/teacher/register", "/api/v1/auth/verify-email", "/api/v1/auth/resend-verification"]);
+const passedStatus = (path: string): number => (BUILT.has(path) ? 400 : 404);
 const UNSAFE_PATHS = [
   "/api/v1/auth/teacher/register",
   "/api/v1/auth/verify-email",
@@ -72,23 +75,23 @@ describe("origin guard on unsafe endpoints (AC-CSRF-01 … 05, T-2)", () => {
       }
     });
 
-    it("an allowed Origin passes the guards (the endpoint itself is not built yet → JSON 404)", async () => {
+    it("an allowed Origin passes the guards (the route answers: 400 for built endpoints, JSON 404 otherwise)", async () => {
       const res = await post().set("Origin", FRONTEND).set("Cookie", COOKIE);
-      expect(res.status).toBe(404);
-      expect(res.body.error.code).toBe("NOT_FOUND");
+      expect(res.status).toBe(passedStatus(path));
+      expect(res.body.error.code).toBe(BUILT.has(path) ? "VALIDATION_ERROR" : "NOT_FOUND");
     });
 
     it("AC-CSRF-04: neither Origin nor Referer → 403 with the session cookie, passes without cookies", async () => {
       expect((await post().set("Cookie", COOKIE)).status).toBe(403);
-      expect((await post()).status).toBe(404);
+      expect((await post()).status).toBe(passedStatus(path));
     });
 
     it("AC-CSRF-05: a cookie with another name only does not count as a session cookie", async () => {
-      expect((await post().set("Cookie", "theme=dark; lang=ar")).status).toBe(404);
+      expect((await post().set("Cookie", "theme=dark; lang=ar")).status).toBe(passedStatus(path));
     });
 
     it("AC-CSRF-03: Referer fallback", async () => {
-      expect((await post().set("Referer", `${FRONTEND}/login`)).status).toBe(404);
+      expect((await post().set("Referer", `${FRONTEND}/login`)).status).toBe(passedStatus(path));
       expect((await post().set("Referer", "http://evil.example/")).status).toBe(403);
       expect((await post().set("Referer", "not a url")).status).toBe(403);
     });
@@ -179,7 +182,7 @@ describe("JSON-only writes on auth paths (AC-CSRF-06, 07, F4-AC4)", () => {
       "%s is accepted",
       async (contentType) => {
         const res = await request(app).post(path).set("Origin", FRONTEND).set("Content-Type", contentType).send("{}");
-        expect(res.status).toBe(404);
+        expect(res.status).toBe(passedStatus(path));
       },
     );
   });
