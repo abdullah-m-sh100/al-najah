@@ -1,4 +1,5 @@
 import type { ApiError, ApiErrorCode, ApiFieldIssue, FieldIssueCode } from "./types";
+import type { ClientFieldCode } from "./validation";
 
 /**
  * Arabic message catalogue (contract §7.5, §7.7). The server's English `message` is never shown:
@@ -47,6 +48,60 @@ export const FIELD_ISSUE_MESSAGES: Record<FieldIssueCode, string> = {
   unrecognized_key: "حقل غير معروف.",
 };
 
+/** The one rule that exists only in the browser (the "confirm password" field). */
+export const CLIENT_FIELD_MESSAGES: Record<"password_mismatch", string> = {
+  password_mismatch: "كلمتا المرور غير متطابقتين.",
+};
+
+/**
+ * Field-specific wording. A field key is its path with item indexes replaced by `item`
+ * (`subjects.2` → `subjects.item`). Anything not listed falls back to the generic text of its code.
+ */
+export const FIELD_MESSAGE_OVERRIDES: Record<string, Partial<Record<ClientFieldCode, string>>> = {
+  fullName: {
+    required: "اكتب اسمك الكامل.",
+    too_short: "الاسم قصير جدًا (3 أحرف على الأقل).",
+    too_long: "الاسم طويل جدًا (100 حرف كحد أقصى).",
+    invalid_format: "اكتب اسمك الكامل من كلمتين على الأقل، بالحروف فقط.",
+  },
+  email: { required: "اكتب بريدك الإلكتروني.", too_long: "البريد الإلكتروني طويل جدًا." },
+  phone: { required: "اكتب رقم هاتفك." },
+  password: {
+    required: "اكتب كلمة المرور.",
+    too_short: "كلمة المرور قصيرة (8 أحرف على الأقل).",
+    too_long: "كلمة المرور طويلة جدًا (128 حرفًا كحد أقصى).",
+  },
+  subjects: {
+    too_few_items: "أضف مادة واحدة على الأقل.",
+    too_many_items: "يمكنك إضافة 10 مواد كحد أقصى.",
+  },
+  "subjects.item": {
+    too_short: "اسم المادة قصير (حرفان على الأقل).",
+    too_long: "اسم المادة طويل (50 حرفًا كحد أقصى).",
+    invalid_format: "اسم المادة يقبل الحروف والأرقام والمسافات والرموز - و & و + فقط.",
+  },
+  gradeLevels: { too_few_items: "اختر مرحلة دراسية واحدة على الأقل." },
+  yearsOfExperience: {
+    required: "اكتب سنوات خبرتك.",
+    invalid_type: "اكتب عددًا صحيحًا بالأرقام.",
+    out_of_range: "سنوات الخبرة تكون بين 0 و60.",
+  },
+  bio: {
+    required: "اكتب نبذة مختصرة عنك.",
+    too_short: "النبذة قصيرة (20 حرفًا على الأقل).",
+    too_long: "النبذة طويلة (500 حرف كحد أقصى).",
+    invalid_format: "النبذة تحتوي على رموز غير مسموحة.",
+  },
+};
+
+/** Arabic text for one field error (server code or the browser-only one). */
+export function fieldMessage(path: string, code: ClientFieldCode): string {
+  const key = path.replace(/\.\d+(?=\.|$)/g, ".item");
+  const specific = FIELD_MESSAGE_OVERRIDES[key]?.[code];
+  if (specific !== undefined) return specific;
+  return code === "password_mismatch" ? CLIENT_FIELD_MESSAGES.password_mismatch : FIELD_ISSUE_MESSAGES[code];
+}
+
 /** UI text for an API failure, chosen only by its code. */
 export const getErrorMessage = (error: Pick<ApiError, "code">): string => API_ERROR_MESSAGES[error.code];
 
@@ -61,7 +116,7 @@ export function fieldErrorsFrom(error: Pick<ApiError, "code" | "details">): Reco
   if (error.code !== "VALIDATION_ERROR" || !Array.isArray(error.details)) return {};
   const result: Record<string, string> = {};
   for (const issue of error.details) {
-    if (!(issue.path in result)) result[issue.path] = getFieldIssueMessage(issue);
+    if (!(issue.path in result)) result[issue.path] = fieldMessage(issue.path, issue.code);
   }
   return result;
 }

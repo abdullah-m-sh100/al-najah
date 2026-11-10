@@ -1,14 +1,13 @@
 import mongoose from "mongoose";
 
 import { logger } from "../utils/logger.js";
+import { redactMongoUri } from "../utils/redact-uri.js";
 import { env } from "./env.js";
 
 const SERVER_SELECTION_TIMEOUT_MS = 5_000;
 
-/** Hides credentials in a connection string so it is safe to log. */
-export function redactMongoUri(uri: string): string {
-  return uri.replace(/\/\/[^@/]*@/, "//***:***@");
-}
+// Kept here for existing importers; the implementation lives in a module with no configuration side effects.
+export { redactMongoUri };
 
 export class DatabaseConnectionError extends Error {
   constructor(uri: string, cause: unknown) {

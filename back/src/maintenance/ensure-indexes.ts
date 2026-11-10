@@ -1,0 +1,110 @@
+import { config as loadDotenv } from "dotenv";
+import mongoose from "mongoose";
+
+import { databaseNameFromUri, redactMongoUri } from "../utils/redact-uri.js";
+import { executePlan, formatPlan, planIndexes, type IndexWriter } from "./index-management.js";
+import { readOnlyFromConnection } from "./readonly-db.js";
+
+/**
+ * `npm run db:ensure-indexes` — the only way the authentication indexes are created (contract §6.5, R-DB4).
+ *
+ *   npm run db:ensure-indexes                                  PREVIEW: read-only, changes nothing
+ *   npm run db:ensure-indexes -- --execute                     creates the missing indexes (test databases)
+ *   npm run db:ensure-indexes -- --execute --confirm-database <name>
+ *                                                              required when the database is not "*_test"
+ *   add --json for machine-readable output
+ *
+ * It prints the database it looked at first. It only ever creates missing indexes: it never drops or alters
+ * one, and it changes nothing when an existing index differs or the data would block a unique index.
+ * Run it against a non-test database only after the owner has reviewed `npm run db:inspect-users`.
+ */
+
+loadDotenv({ quiet: true, ...(process.env.DOTENV_CONFIG_PATH ? { path: process.env.DOTENV_CONFIG_PATH } : {}) });
+
+const args = process.argv.slice(2);
+const asJson = args.includes("--json");
+const execute = args.includes("--execute");
+
+function optionValue(name: string): string | null {
+  const inline = args.find((arg) => arg.startsWith(`${name}=`));
+  if (inline) return inline.slice(name.length + 1);
+  const at = args.indexOf(name);
+  const next = at >= 0 ? args[at + 1] : undefined;
+  return next !== undefined && !next.startsWith("--") ? next : null;
+}
+
+const fail = (message: string, code = 2): never => {
+  console.error(message);
+  process.exit(code);
+};
+
+const uri = process.env.MONGODB_URI?.trim();
+if (!uri || !/^mongodb(\+srv)?:\/\/.+/.test(uri)) {
+  fail("MONGODB_URI is missing or is not a mongodb:// or mongodb+srv:// connection string.");
+}
+
+const databaseName = databaseNameFromUri(uri as string);
+if (databaseName === null || !/^[A-Za-z0-9][A-Za-z0-9_-]{0,62}$/.test(databaseName)) {
+  fail(`The connection string does not name a valid database (${redactMongoUri(uri as string)}): refusing to guess one.`);
+}
+
+if (execute) {
+  // The target must be unmistakable: a test database, or a name the operator typed in full.
+  if (!(databaseName as string).endsWith("_test") && optionValue("--confirm-database") !== databaseName) {
+    fail(
+      `Refusing to create indexes in "${databaseName}": it is not a "*_test" database. ` +
+        `Re-run with --confirm-database ${databaseName} once the inspection report has been reviewed.`,
+    );
+  }
+  if (process.env.NODE_ENV === "production" && !args.includes("--allow-production")) {
+    fail("Refusing to create indexes while NODE_ENV=production without --allow-production.");
+  }
+}
+
+const connection = await mongoose
+  .createConnection(uri as string, { serverSelectionTimeoutMS: 5_000, autoIndex: false, autoCreate: false })
+  .asPromise()
+  .catch((error: unknown) => {
+    const reason = error instanceof Error ? error.message.split(uri as string).join(redactMongoUri(uri as string)) : String(error);
+    return fail(`Could not connect to MongoDB (${redactMongoUri(uri as string)}): ${reason}`, 1);
+  });
+
+try {
+  // Planning uses the read-only window only; the writer below is created solely for --execute.
+  const plan = await planIndexes(readOnlyFromConnection(connection));
+
+  if (!execute) {
+    console.log(asJson ? JSON.stringify({ mode: "preview", plan }, null, 2) : formatPlan(plan, "preview"));
+    process.exitCode = plan.canExecute ? 0 : 3;
+  } else if (!plan.canExecute) {
+    console.log(asJson ? JSON.stringify({ mode: "execute", plan, result: null }, null, 2) : formatPlan(plan, "execute"));
+    console.error("Aborted: nothing was created.");
+    process.exitCode = 3;
+  } else {
+    const db = connection.db;
+    if (!db) throw new Error("The database connection is not open");
+    const writer: IndexWriter = {
+      async createIndex(collection, key, options) {
+        await db.collection(collection).createIndex(key, options);
+      },
+    };
+    const result = await executePlan(plan, writer);
+    const after = await planIndexes(readOnlyFromConnection(connection));
+    if (asJson) {
+      console.log(JSON.stringify({ mode: "execute", plan, result, after }, null, 2));
+    } else {
+      console.log(formatPlan(plan, "execute"));
+      console.log("");
+      console.log(`Created: ${result.created.length === 0 ? "(none)" : result.created.join(", ")}`);
+      console.log(`Already present: ${result.alreadyPresent.length === 0 ? "(none)" : result.alreadyPresent.join(", ")}`);
+      if (result.failed) console.error(`FAILED at ${result.failed.index}: ${result.failed.reason}`);
+      console.log(`After: ${after.counts.exists} present, ${after.counts.missing} missing, ${after.counts.conflict} conflicting`);
+    }
+    process.exitCode = result.failed ? 1 : 0;
+  }
+} catch (error) {
+  console.error(`Index management failed: ${error instanceof Error ? error.message.split(uri as string).join(redactMongoUri(uri as string)) : String(error)}`);
+  process.exitCode = 1;
+} finally {
+  await connection.close();
+}

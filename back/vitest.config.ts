@@ -6,6 +6,9 @@ export default defineConfig({
     include: ["tests/**/*.test.ts"],
     // Refuses to run unless MONGODB_URI names a "*_test" database (T-12).
     setupFiles: ["tests/setup.ts"],
+    // Database tests share one local database (alnajah_test) and `clearCollections` empties all of it,
+    // so test files must not run at the same time.
+    fileParallelism: false,
     // Fixed, non-secret values so tests never depend on a developer's local .env
     // and never touch a real database.
     env: {

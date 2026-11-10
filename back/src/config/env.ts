@@ -35,11 +35,48 @@ const envSchema = z
     SESSION_IDLE_TTL_DAYS: z.coerce.number().int().min(1).max(365).default(7),
     SESSION_ABSOLUTE_TTL_DAYS: z.coerce.number().int().min(1).max(365).default(30),
     EMAIL_VERIFICATION_TTL_HOURS: z.coerce.number().int().min(1).max(168).default(24),
+
+    // --- T-1b (contract §2.5 A-12, §2.14.3 A-13) ---
+    // How long a never-verified account may exist before the sweeper removes it.
+    UNVERIFIED_ACCOUNT_TTL_HOURS: z.coerce.number().int().min(24).max(720).default(72),
+    // Unset (or blank) = the API is not behind a proxy. Only `loopback` or a whole number of
+    // trusted proxy hops is accepted: `true`, `*`, address lists and anything else would let a
+    // client forge its IP and walk around the IP rate limits. The error never echoes the value.
+    TRUST_PROXY: z
+      .string()
+      .trim()
+      .optional()
+      .transform((value, ctx): TrustProxySetting | undefined => {
+        if (value === undefined || value === "") return undefined;
+        if (value === "loopback") return "loopback";
+        if (/^[1-9][0-9]*$/.test(value) && Number.isSafeInteger(Number(value))) return Number(value);
+        ctx.addIssue({
+          code: "custom",
+          message: 'must be unset, "loopback", or a whole number of trusted proxy hops (1 or more)',
+        });
+        return z.NEVER;
+      }),
   })
   .refine((value) => value.SESSION_IDLE_TTL_DAYS <= value.SESSION_ABSOLUTE_TTL_DAYS, {
     path: ["SESSION_IDLE_TTL_DAYS"],
     message: "must not be greater than SESSION_ABSOLUTE_TTL_DAYS",
-  });
+  })
+  .refine((value) => value.UNVERIFIED_ACCOUNT_TTL_HOURS >= value.EMAIL_VERIFICATION_TTL_HOURS, {
+    path: ["UNVERIFIED_ACCOUNT_TTL_HOURS"],
+    message: "must not be less than EMAIL_VERIFICATION_TTL_HOURS",
+  })
+  // The `__Host-` prefix makes a browser refuse the cookie unless it is `Secure`, and `Secure` is only
+  // set in production (plain http://localhost in development). Prefixes are case-insensitive.
+  .refine(
+    (value) => value.NODE_ENV === "production" || !/^__host-/i.test(value.SESSION_COOKIE_NAME),
+    {
+      path: ["SESSION_COOKIE_NAME"],
+      message: 'names starting with "__Host-" require a Secure cookie and are only allowed when NODE_ENV=production',
+    },
+  );
+
+/** What `TRUST_PROXY` resolves to: Express's `loopback` keyword or a number of trusted hops. */
+export type TrustProxySetting = "loopback" | number;
 
 export type Env = z.infer<typeof envSchema>;
 

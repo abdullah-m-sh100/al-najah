@@ -3,13 +3,27 @@ import type { Server } from "node:http";
 import { createApp } from "./app.js";
 import { connectDatabase, disconnectDatabase } from "./config/database.js";
 import { env } from "./config/env.js";
+import { describeTrustProxy, trustProxyWarning } from "./config/trust-proxy.js";
+import { getPasswordHasher } from "./modules/auth/password-hasher.js";
 import { logger } from "./utils/logger.js";
+
+// Fail fast (contract §2.7.3, AC-PWD-10): if the Argon2id native module cannot be loaded the process stops
+// here with a clear message. There is no fallback algorithm.
+try {
+  await getPasswordHasher();
+} catch (error) {
+  logger.error(error instanceof Error ? error.message : "The password hashing module failed to load");
+  process.exit(1);
+}
 
 const app = createApp();
 
 const server: Server = app.listen(env.PORT, () => {
   logger.info(`alnajah-api listening on port ${env.PORT} (${env.NODE_ENV})`);
   logger.info(`Allowed Frontend origin: ${env.FRONTEND_URL}`);
+  logger.info(`Trust proxy: ${describeTrustProxy(env.TRUST_PROXY)}`);
+  const proxyWarning = trustProxyWarning(env.TRUST_PROXY, env.NODE_ENV);
+  if (proxyWarning) logger.warn(proxyWarning);
 });
 
 server.on("error", (error: NodeJS.ErrnoException) => {

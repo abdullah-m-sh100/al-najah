@@ -28,6 +28,7 @@ cp .env.example .env     # Windows PowerShell: Copy-Item .env.example .env
 | `npm run typecheck` | Type-check `src/` and `tests/` without emitting            |
 | `npm test`          | Run the Vitest + Supertest suite once                      |
 | `npm run test:watch`| Run tests in watch mode                                    |
+| `npm run db:inspect-users` | **Read-only** inspection of the `users` collection of the database in `MONGODB_URI` (add `-- --json` for JSON). Prints counts, index definitions, field names and BSON types — never document values or credentials |
 
 ## Environment configuration
 
@@ -44,12 +45,18 @@ to start with a clear message (variable names only, never values) if something i
 | `SESSION_IDLE_TTL_DAYS` | `7`                                  | Idle session lifetime in days (1–365); must not exceed the absolute lifetime |
 | `SESSION_ABSOLUTE_TTL_DAYS` | `30`                             | Absolute session lifetime in days (1–365) |
 | `EMAIL_VERIFICATION_TTL_HOURS` | `24`                          | Verification-link lifetime in hours (1–168) |
+| `UNVERIFIED_ACCOUNT_TTL_HOURS` | `72`                          | How long a never-verified account may exist before it is removed (24–720); must not be less than `EMAIL_VERIFICATION_TTL_HOURS` |
+| `TRUST_PROXY`  | *(unset)*                                     | Leave **unset** when the API is reached directly. `loopback` (a proxy on the same machine) or a whole number of trusted proxy hops (must equal the real number of proxies). `true`, `*`, address lists and anything else are **refused** at start-up. Blank = unset |
 
-The four authentication variables are optional (defaults shown) and only prepare Sprint 1; nothing reads them yet except the cookie helper.
+The authentication variables are optional (defaults shown) and only prepare Sprint 1. Two rules are enforced at start-up (the error names the variable, never its value):
+
+- A `SESSION_COOKIE_NAME` starting with `__Host-` (case-insensitive) is accepted **only** when `NODE_ENV=production`, because browsers refuse such a cookie unless it is `Secure`, and `Secure` is only set in production.
+- `TRUST_PROXY` decides where the client IP used by the rate limits comes from. Unset, `X-Forwarded-For` is ignored, so clients cannot choose their own rate-limit bucket. In production the server logs a warning when it is unset, because behind a reverse proxy every client would then share one bucket. What value production needs depends on how production is fronted, which has not been decided (contract OD-04).
 
 Tests do not read `.env`; `vitest.config.ts` injects fixed non-secret values. **Tests refuse to run** unless
 `MONGODB_URI` names a database ending in `_test` (`tests/setup.ts`); database tests use the local `alnajah_test` and are
-reported as skipped if no MongoDB answers.
+reported as skipped if no MongoDB answers. Test files run one at a time (`fileParallelism: false`) because they share that one
+database. Tests never read `.env` and never contact `alnajah_dev`.
 
 ## MongoDB setup (local development)
 
@@ -146,6 +153,7 @@ back/
 │   │   ├── health/
 │   │   ├── mail/             # MailService interface + dev/test/unconfigured stand-ins
 │   │   └── index.ts          # Mounts feature routers under /api/v1
+│   ├── maintenance/          # read-only database inspection (db:inspect-users); no write path exists
 │   ├── middlewares/          # error-handler, not-found, security, body-parsers, rate-limit
 │   ├── utils/                # api-response, app-error, logger, validation, cookies
 │   ├── types/

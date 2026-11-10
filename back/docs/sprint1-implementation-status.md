@@ -7,6 +7,9 @@
 | **Contract** | [`contracts/sprint1-auth-contract.md`](contracts/sprint1-auth-contract.md) — **v0.3 — Implementation Ready** (S1-DEC-01). No blocking contradiction remains. |
 | **Last code pass** | Foundation tasks F-1 … F-4, T-1 … T-4, T-12 (guard) and the Frontend part of T-13 were implemented and verified (§3). |
 | **Last pass (S1-DEC-01)** | **Documentation only.** No application code, dependency or branch was touched; the test counts in §3 are from the previous code pass. |
+| **Code pass (BE-02A)** | T-1b implemented and the read-only inspection of `alnajah_dev.users` run. Backend: typecheck ✅, build ✅, **449 tests passed** in 14 files. Details: [`be-02a-t1b-and-users-inspection-report.md`](be-02a-t1b-and-users-inspection-report.md). |
+| **Code pass (FE-02A)** | Frontend part of T-13 and F-6: `AuthProvider`, guards, registration, login, verification, pending/rejected/suspended screens. Frontend: typecheck ✅, lint ✅, **62 tests**, build ✅; 77 browser checks against a **mock** API. |
+| **Latest code pass (S1-UNIFIED-01, 2026-11-10)** | **T-5** (models), **T-6** (`PasswordHasher`, `argon2@0.45.2`), **T-7** (session service, `requireAuth`/`requireRole`/`requireApproved`, `isFrontendInitiated`, `toAuthUser`), the explicit **`db:ensure-indexes`** command (rest of T-5a) and the user/session fixtures (T-12). Backend: typecheck ✅, build ✅, **688 tests passed** in 21 files (+239). Frontend re-verified unchanged. **Nothing was written to `alnajah_dev`.** Nothing is committed. Details in §10. |
 
 ## 1. Decisions finalised in S1-DEC-01
 
@@ -37,22 +40,22 @@ Legend: ✅ done and verified · ◐ partly done · **ready** = nothing blocks s
 | T-2 | Security middleware | ✅ | `src/middlewares/security.ts` |
 | T-3 | In-house rate limiting | ◐ | IP-level mounted; email-level limiter built, mounted by T-9 |
 | T-4 | Mail interface and stand-ins | ✅ | no provider (OD-03) |
-| T-12 | Test-database guard | ◐ | guard done; fixtures after T-5 |
-| T-13 | Frontend types, client, wrappers, Arabic message catalogue | ◐ | done; `AuthProvider`, guards and pages **ready** |
-| **T-1b** | `TRUST_PROXY`, `UNVERIFIED_ACCOUNT_TTL_HOURS`, refuse `__Host-` outside production | **ready** | new in v0.3 |
+| T-12 | Test-database guard and user/session fixtures | ✅ | guard (earlier) + `tests/helpers/auth-fixtures.ts` (S1-UNIFIED-01) |
+| T-13 | Frontend types, client, wrappers, Arabic catalogue, `AuthProvider`, guards and pages | ✅ Frontend / ◐ end-to-end | done in FE-02A; a real end-to-end run needs T-8/T-9 (the six routes do not exist yet) |
+| **T-1b** | `TRUST_PROXY`, `UNVERIFIED_ACCOUNT_TTL_HOURS`, refuse `__Host-` outside production | ✅ | done in BE-02A; see [`be-02a-t1b-and-users-inspection-report.md`](be-02a-t1b-and-users-inspection-report.md) |
 | **F-5** | Login IP limiter: failures only, 20 per 15 min | **ready** | code differs from contract today |
-| **F-6** | Client: `Content-Type` only on requests with a body | **ready** | code differs from contract today |
-| **T-5a** | Read-only inspection of existing `users` data + `db:ensure-indexes` | **ready** | new in v0.3 |
-| T-5 | Models and indexes | **ready** | use against `alnajah_dev` only after the T-5a report is reviewed |
-| T-6 | `PasswordHasher` (`argon2@0.45.2`) | **ready** | first step AC-PWD-01 (runtime proof); adding this package is authorised for this task only |
-| T-7 | Session service, `requireAuth`/`requireRole`/`requireApproved` | **ready** after T-5 | |
+| **F-6** | Client: `Content-Type` only on requests with a body | ✅ | done in FE-02A (`front/src/lib/api-client.ts`); verified in a real browser against a mock |
+| **T-5a** | Read-only inspection of existing `users` data + `db:ensure-indexes` | ✅ built / ⏳ not run on `alnajah_dev` | inspection re-run 2026-11-10: still **0 documents, only `_id_`, READY**. `npm run db:ensure-indexes` is built (preview by default; `--execute` creates missing indexes only). Its **preview** against `alnajah_dev` shows 7 indexes to create. **It has not been executed there**: that needs the owner's go-ahead (R-DB4) |
+| T-5 | Models and indexes | ✅ code and tests / ⏳ use on `alnajah_dev` | `User`, `TeacherProfile`, `Session` with explicit collection names, `schemaVersion = 1`, `select: false` secrets, `autoIndex`/`autoCreate` off outside tests. Verified on `alnajah_test` only. Using them against `alnajah_dev` still follows R-DB1…R-DB4 |
+| T-6 | `PasswordHasher` (`argon2@0.45.2`) | ✅ | AC-PWD-01…11 pass; native module loads on this machine (Windows x64, Node 24.20.0); hash ≈ 30 ms, verify ≈ 31 ms (§10) |
+| T-7 | Session service, `requireAuth`/`requireRole`/`requireApproved` | ✅ | AC-SES-01…13, AC-RBAC-01…06, AC-ME-01…07 at middleware level, AC-DEV-02 pass. **No public route uses them yet** (T-8/T-9) |
 | **T-14** | Arabic verification email template | **ready** | new in v0.3 |
 | T-8 | Register, verify, resend | **ready** after its prerequisites | T-1b, T-2, T-4, T-5, T-6, T-7, T-14 |
 | T-9 | Login, logout, me | **ready** after its prerequisites | T-3, F-5, T-6, T-7 |
 | T-10 | Sweeper: orphan profiles + unverified expiry | **ready** after T-5 | |
 | T-11 | Admin bootstrap CLI | *Sprint 2* | OD-09b |
 
-**Recommended order:** T-1b → T-5a → T-5 → T-6 → T-7 → T-14 → T-8 → F-5 → T-9 → T-10 → T-13 (guards and pages); F-6 any time before the first page.
+**Recommended order (done: T-1b, T-5a, T-5, T-6, T-7, F-6, Frontend of T-13):** T-14 → T-8 → F-5 → T-9 → T-10 → run `db:ensure-indexes` on `alnajah_dev` after the owner's go-ahead → real end-to-end check of T-13.
 
 ## 3. Verification results (previous code pass; unchanged since)
 
@@ -105,13 +108,13 @@ Also reconciled: `S-2` renewal now works in the same-origin development proxy th
 
 | Gate | Items | Blocks |
 | --- | --- | --- |
-| *Before using the new models on `alnajah_dev`* | the T-5a report reviewed by the owner | only that use; tests on `alnajah_test` can start |
+| *Before using the new models on `alnajah_dev`* | the T-5a report reviewed by the owner (it exists: BE-02A report, re-confirmed 2026-11-10), the owner's confirmation that `alnajah_dev.users` may hold the platform's users (BE-02A §9 condition 1), then `npm run db:ensure-indexes -- --execute --confirm-database alnajah_dev` | only that use; the models are built and tested on `alnajah_test` |
 | **G-B** (before any deployment) | OD-03 email provider, OD-04 domains and cookie scope (also the production `TRUST_PROXY` value), OD-16 production database, OD-15 security headers, OD-10 terms/privacy; confirm OD-14 | deployment, not coding |
 | **G-C** (before Sprint 2) | OD-08 rejected-teacher policy, OD-09b admin sub-decisions | Sprint 2 |
 | Confirm at review | OD-05, OD-06, OD-07, OD-12, OD-13, OD-18, OD-20 | nobody |
 | Deferred hardening | OD-19 (create the user only after verification) | nobody; residual risk of §2.9 accepted for the MVP |
 
-**Blocking decisions for starting implementation: none.** OD-01 and OD-02 are resolved. The one open technical risk is the runtime load of `argon2` on the development machine (AC-PWD-01).
+**Blocking decisions for starting implementation: none.** OD-01 and OD-02 are resolved. The `argon2` runtime risk (AC-PWD-01) is **closed**: the native module loads and round-trips on this machine.
 
 ## 8. Observations
 
@@ -127,7 +130,62 @@ Also reconciled: `S-2` renewal now works in the same-origin development proxy th
 npm run typecheck && npm run build && npm test
 
 # Frontend (from front/)
-npm run typecheck && npm run lint && npm run build
+npm run typecheck && npm run lint && npm test && npm run build
+
+# Database tooling (from back/) — the database is whatever MONGODB_URI names; the first output line says which
+npm run db:inspect-users                       # read-only
+npm run db:ensure-indexes                      # read-only PREVIEW (default)
+npm run db:ensure-indexes -- --execute         # creates missing indexes; "*_test" databases only
+npm run db:ensure-indexes -- --execute --confirm-database <exact name>   # any other database, after review
 ```
 
 Database tests need a MongoDB server at the URI configured in `vitest.config.ts` (`alnajah_test`); without one they are reported as skipped, never faked.
+
+## 10. S1-UNIFIED-01 — what was built, how it was verified (2026-11-10)
+
+### 10.1 Built
+
+| Area | Files (all under `back/src/`) |
+| --- | --- |
+| Constants, index list | `modules/auth/auth.constants.ts`, `modules/auth/auth-indexes.ts` (one list read by the schemas **and** by `db:ensure-indexes`) |
+| Models (T-5) | `modules/auth/models/{user,teacher-profile,session,model-options,index}.ts` |
+| `PasswordHasher` (T-6) | `modules/auth/password-hasher.ts`; fail-fast call in `server.ts` |
+| Sessions (T-7) | `modules/auth/{session-token,clock,session.service,auth.middleware,frontend-initiated,auth-user.mapper,auth.types,index}.ts` |
+| Index command (T-5a) | `maintenance/{index-management,ensure-indexes}.ts`, script `db:ensure-indexes` |
+| Dependency | `argon2@0.45.2`, pinned exactly (no `^`). The lock file gained 12 packages: `argon2` and its 11 transitive packages (`@phc/format`, `node-gyp-build`, `node-addon-api`, `cross-env`, `cross-spawn`, `@epic-web/invariant`, `which`, `isexe`, `path-key`, `shebang-command`, `shebang-regex`). Nothing else was added or changed |
+
+### 10.2 Verification
+
+| Check | Result |
+| --- | --- |
+| Backend `npm run typecheck` / `npm run build` | ✅ / ✅ |
+| Backend `npm test` | ✅ **688 passed, 0 failed, 0 skipped**, 21 files (449 before; +239) |
+| New files | `password-hasher` 51, `session-service` 42, `index-management` 38, `auth-models` 48, `auth-helpers` 28, `auth-middleware` 27, `auth-model-policy` 5 |
+| Frontend `typecheck` / `lint` / `test` / `build` | ✅ / ✅ / ✅ **62 passed** / ✅ — the Frontend was **not modified** |
+| Compiled output in plain Node ESM | ✅ the three models, the hasher and the middleware load from `dist/`; `node dist/server.js` starts and `/api/v1/health` answers (run against `alnajah_test`, development mode, no index built) |
+| `argon2` runtime proof (AC-PWD-01) | ✅ Windows x64, Node 24.20.0, prebuilt `win32-x64` binary |
+| Hashing time (AC-PWD-11, informational) | Argon2id m=19456 t=2 p=1: hash ≈ **29.5 ms**, verify ≈ **31.1 ms** (mean of 10, this machine) |
+| Database writes by tests | `alnajah_test` only (guard in `tests/setup.ts` and in every helper; the suite refuses any other name) |
+| `alnajah_dev` after everything | re-inspected read-only: **0 documents, only `_id_`, verdict READY**; `teacherProfiles` and `sessions` still do not exist; the only commands run against it were `db:inspect-users` and the `db:ensure-indexes` **preview** |
+
+### 10.3 Acceptance criteria now covered
+
+AC-PWD-01…11 ✅ · AC-SES-01…13 ✅ (service level, injected clock) · AC-RBAC-01…06 ✅ · AC-ME-01 (shape of the user handed to the route), 02, 03, 04, 06, 07 ✅ at middleware level — the HTTP `GET /auth/me` itself waits for T-9 · AC-DEV-02 ✅ · AC-DB-02, 03 ✅ (preview, conflict abort, idempotence, no drop) · AC-DB-04 ✅ (scan of the new sources) · AC-DB-05 ✅ for the models, the sessions and the index command (registration/login/sweeper parts wait for T-8/T-9/T-10) · AC-DB-06 ✅ (fresh process per environment) · AC-LANG-05 unaffected.
+
+Still open: AC-REG-*, AC-VER-*, AC-LOG-*, AC-RL-01…04 and the HTTP side of AC-ME/AC-CSRF-09/10 (T-8, T-9, F-5), AC-LANG-03 (T-14), AC-REG-12/14/15 (T-10), AC-PWD-07's validation half (`too_long` from request validation arrives with T-8), AC-MAN-* (end-to-end).
+
+### 10.4 Interpretations and findings — nothing in the contract was changed
+
+1. **Named import of `models` from `mongoose` fails in real Node ESM** (`The requested module 'mongoose' does not provide an export named 'models'`) although Vitest accepts it. Found by the fresh-process test and fixed by using `mongoose.models`. `Schema`, `model` and `Types` are available as named imports. This is not a contract issue; it matters for every future model.
+2. **`db:ensure-indexes` is stricter than the contract in one respect.** The contract aborts on conflicting options and on duplicates. The command also aborts on any non-informational finding of the users inspection (for example legacy-looking documents), on capped collections, validators and default collations of the three collections, so legacy data always gets the owner's review first. A clean empty collection (today's `alnajah_dev`) is not affected.
+3. **`needsRehash`** is true for weaker memory/time cost, different parallelism, another type or version, a shorter output and any malformed string; a hash with **stronger** parameters than today's is not flagged (contract: "weaker").
+4. **Hostile or legacy hashes:** `verify` returns `false` without running Argon2 when the stored hash demands more than 256 MiB, 20 passes or 16 lanes (denial-of-service guard, far above what this application writes). It also refuses passwords longer than 4096 characters after NFKC (validation limits input to 128 characters long before).
+5. **`requireAuth` renews for any Frontend-initiated request that passes steps 1–4, not only `GET /auth/me`.** §2.6.1 step 5 is written for every authenticated request; §2.11.3 S-2 names `GET /auth/me` as the one GET exception. Both readings agree today because `/auth/me` is the only GET behind `requireAuth`.
+6. **Legacy documents and sessions.** A session whose user has no `schemaVersion = 1` marker is treated as "user missing" (`401 UNAUTHENTICATED`, the session deleted); the legacy document is never read beyond the existence check, modified or returned.
+7. **Rejected/suspended mid-session** revokes **this** session; revoking all of a user's sessions is the admin action's job (`revokeAllForUser` exists for Sprint 2).
+8. **Install scripts.** npm printed "2 packages have install scripts not yet covered by allowScripts" (`esbuild`, `argon2`). The `argon2` module nevertheless loads from its shipped prebuilt binary (proof above); no toolchain was needed.
+9. **Frontend ↔ backend contract:** all 19 error codes of §3.4 and all 13 field codes exist in the Frontend types and Arabic catalogue; `details.reason`, `details.retryAfterSeconds` and `details.status` shapes match. One Frontend interpretation (cold-load `SESSION_EXPIRED` shows the expiry notice) is recorded in the FE-02A report and was not changed.
+
+### 10.5 What is **not** done
+
+No route of §4 exists, so **real end-to-end authentication does not work yet**: the Frontend is verified against a mock only. No index exists in `alnajah_dev`; the new collections `teacherProfiles` and `sessions` do not exist there. Nothing is committed.

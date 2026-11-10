@@ -15,9 +15,10 @@ import { env } from "@/lib/env";
  * Typed API client — contract §7.2.
  *
  * - Base URL is `env.apiBaseUrl` (NEXT_PUBLIC_API_BASE_URL, default http://localhost:4000/api/v1).
- * - Every request sends `credentials: "include"` and JSON headers; write requests always send a
- *   JSON body (`{}` when empty). Nothing is ever stored in localStorage/sessionStorage: the session
- *   lives in an HttpOnly cookie the browser handles by itself.
+ * - Every request sends `credentials: "include"` and `Accept: application/json`; write requests also send
+ *   `Content-Type: application/json` and always a JSON body (`{}` when empty), a GET sends neither (F-6).
+ *   Nothing is ever stored in localStorage/sessionStorage: the session lives in an HttpOnly cookie the
+ *   browser handles by itself.
  * - The `{ success, data, message }` envelope is unwrapped; failures throw {@link ApiRequestError}.
  * - A rejected `fetch` becomes `NETWORK_ERROR` with status 0.
  * - The server's English `message` is kept for logs only. UI text comes from the message catalogue.
@@ -100,13 +101,15 @@ function toNetworkError(): ApiRequestError {
 
 export async function apiRequest<T>(path: string, options: ApiRequestOptions = {}): Promise<T> {
   const method = options.method ?? "GET";
-  const init: RequestInit = {
-    method,
-    credentials: "include",
-    cache: "no-store",
-    headers: { Accept: "application/json", "Content-Type": "application/json" },
-  };
-  if (method !== "GET") init.body = JSON.stringify(options.body ?? {});
+  // Contract §2.14.4 / §7.2 (task F-6): `Content-Type: application/json` goes only on requests that carry a
+  // body. Every write sends one (`{}` when there is nothing to send); a GET has none, so it stays a CORS
+  // "simple" request and triggers no preflight.
+  const headers: Record<string, string> = { Accept: "application/json" };
+  const init: RequestInit = { method, credentials: "include", cache: "no-store", headers };
+  if (method !== "GET") {
+    headers["Content-Type"] = "application/json";
+    init.body = JSON.stringify(options.body ?? {});
+  }
   if (options.signal) init.signal = options.signal;
 
   let response: Response;

@@ -46,6 +46,8 @@ describe("parseEnv — authentication variables (T-1)", () => {
   it("accepts explicit values, including a __Host- cookie name", () => {
     const env = parseEnv({
       ...valid,
+      // T-1b: a `__Host-` name needs a Secure cookie, so it is only valid in production.
+      NODE_ENV: "production",
       SESSION_COOKIE_NAME: "__Host-alnajah_sid",
       SESSION_IDLE_TTL_DAYS: "3",
       SESSION_ABSOLUTE_TTL_DAYS: "10",
@@ -105,6 +107,110 @@ describe("parseEnv — authentication variables (T-1)", () => {
       expect(message).toContain(name);
       expect(message).not.toContain(marker);
     }
+  });
+});
+
+describe("parseEnv — T-1b: UNVERIFIED_ACCOUNT_TTL_HOURS", () => {
+  it("defaults to 72 hours (assumption A-12)", () => {
+    expect(parseEnv(valid).UNVERIFIED_ACCOUNT_TTL_HOURS).toBe(72);
+  });
+
+  it.each([["24", 24], ["72", 72], ["720", 720]])("accepts %s", (raw, expected) => {
+    expect(parseEnv({ ...valid, UNVERIFIED_ACCOUNT_TTL_HOURS: raw }).UNVERIFIED_ACCOUNT_TTL_HOURS).toBe(expected);
+  });
+
+  it.each(["0", "23", "721", "1.5", "abc", "-5", ""])("rejects %j", (raw) => {
+    expect(() => parseEnv({ ...valid, UNVERIFIED_ACCOUNT_TTL_HOURS: raw })).toThrow(/UNVERIFIED_ACCOUNT_TTL_HOURS/);
+  });
+
+  it("must not be less than the verification-token lifetime", () => {
+    expect(() =>
+      parseEnv({ ...valid, EMAIL_VERIFICATION_TTL_HOURS: "48", UNVERIFIED_ACCOUNT_TTL_HOURS: "36" }),
+    ).toThrow(/UNVERIFIED_ACCOUNT_TTL_HOURS: must not be less than EMAIL_VERIFICATION_TTL_HOURS/);
+  });
+
+  it("may equal the verification-token lifetime", () => {
+    const env = parseEnv({ ...valid, EMAIL_VERIFICATION_TTL_HOURS: "48", UNVERIFIED_ACCOUNT_TTL_HOURS: "48" });
+    expect(env.UNVERIFIED_ACCOUNT_TTL_HOURS).toBe(48);
+  });
+
+  it("the default (72) is valid against the largest allowed token lifetime only up to 72 h", () => {
+    // 168 h tokens with the default 72 h account lifetime would be contradictory: it must be refused.
+    expect(() => parseEnv({ ...valid, EMAIL_VERIFICATION_TTL_HOURS: "168" })).toThrow(/UNVERIFIED_ACCOUNT_TTL_HOURS/);
+    expect(parseEnv({ ...valid, EMAIL_VERIFICATION_TTL_HOURS: "168", UNVERIFIED_ACCOUNT_TTL_HOURS: "168" }).UNVERIFIED_ACCOUNT_TTL_HOURS).toBe(168);
+  });
+});
+
+describe("parseEnv — T-1b: TRUST_PROXY (§2.14.3, A-13)", () => {
+  it("is unset by default", () => {
+    expect(parseEnv(valid).TRUST_PROXY).toBeUndefined();
+  });
+
+  it.each([undefined, "", "   "])("treats %j as unset", (raw) => {
+    const source = raw === undefined ? valid : { ...valid, TRUST_PROXY: raw };
+    expect(parseEnv(source).TRUST_PROXY).toBeUndefined();
+  });
+
+  it('accepts "loopback"', () => {
+    expect(parseEnv({ ...valid, TRUST_PROXY: "loopback" }).TRUST_PROXY).toBe("loopback");
+    expect(parseEnv({ ...valid, TRUST_PROXY: " loopback " }).TRUST_PROXY).toBe("loopback");
+  });
+
+  it.each([["1", 1], ["2", 2], ["10", 10]])("accepts %s trusted hops as a number", (raw, expected) => {
+    expect(parseEnv({ ...valid, TRUST_PROXY: raw }).TRUST_PROXY).toBe(expected);
+  });
+
+  it.each([
+    "true", "false", "TRUE", "*", "0", "-1", "1.5", "01", "1e1", "0x10", "+2", "Infinity", "NaN",
+    "LOOPBACK", "loopback,10.0.0.1", "10.0.0.1", "10.0.0.0/8", "::1", "linklocal", "uniquelocal",
+    "127.0.0.1, 10.0.0.1", "yes", "99999999999999999999999",
+  ])("refuses %j", (raw) => {
+    expect(() => parseEnv({ ...valid, TRUST_PROXY: raw })).toThrow(/TRUST_PROXY/);
+  });
+
+  it("refuses with a message that does not echo the value", () => {
+    for (const raw of ["TOPSECRET-VALUE", "10.99.88.77", "true"]) {
+      let message = "";
+      try {
+        parseEnv({ ...valid, TRUST_PROXY: raw });
+      } catch (error) {
+        message = String(error);
+      }
+      expect(message).toContain("TRUST_PROXY");
+      expect(message).not.toContain(raw);
+    }
+  });
+});
+
+describe("parseEnv — T-1b: the __Host- cookie prefix needs Secure (§2.4)", () => {
+  const hostName = "__Host-alnajah_sid";
+
+  it.each(["development", "test"] as const)("is refused when NODE_ENV=%s", (nodeEnv) => {
+    expect(() => parseEnv({ ...valid, NODE_ENV: nodeEnv, SESSION_COOKIE_NAME: hostName })).toThrow(
+      /SESSION_COOKIE_NAME: names starting with "__Host-" require a Secure cookie/,
+    );
+  });
+
+  it("is refused when NODE_ENV is not given (development by default)", () => {
+    expect(() => parseEnv({ ...valid, SESSION_COOKIE_NAME: hostName })).toThrow(/SESSION_COOKIE_NAME/);
+  });
+
+  it("is allowed in production", () => {
+    expect(parseEnv({ ...valid, NODE_ENV: "production", SESSION_COOKIE_NAME: hostName }).SESSION_COOKIE_NAME).toBe(hostName);
+  });
+
+  it("the prefix check is case-insensitive (browsers treat the prefix that way)", () => {
+    for (const name of ["__host-sid", "__HOST-sid", "__Host-sid"]) {
+      expect(() => parseEnv({ ...valid, NODE_ENV: "development", SESSION_COOKIE_NAME: name })).toThrow(/SESSION_COOKIE_NAME/);
+    }
+  });
+
+  it("ordinary names are unaffected in every environment", () => {
+    for (const nodeEnv of ["development", "test", "production"] as const) {
+      expect(parseEnv({ ...valid, NODE_ENV: nodeEnv, SESSION_COOKIE_NAME: "alnajah_sid" }).SESSION_COOKIE_NAME).toBe("alnajah_sid");
+    }
+    // A name merely containing the text elsewhere is not a prefix.
+    expect(parseEnv({ ...valid, SESSION_COOKIE_NAME: "my__Host-sid" }).SESSION_COOKIE_NAME).toBe("my__Host-sid");
   });
 });
 

@@ -2,6 +2,7 @@ import cors from "cors";
 import express, { type Express } from "express";
 
 import { env } from "./config/env.js";
+import { configureTrustProxy } from "./config/trust-proxy.js";
 import { AUTH_MOUNT_PATH, configureBodyParsers } from "./middlewares/body-parsers.js";
 import { errorHandler } from "./middlewares/error-handler.js";
 import { notFoundHandler } from "./middlewares/not-found.js";
@@ -13,6 +14,7 @@ export function createApp(): Express {
   const app = express();
 
   app.disable("x-powered-by");
+  configureTrustProxy(app, env.TRUST_PROXY);
 
   // Only the configured Frontend origin is allowed. `credentials: true` lets the
   // browser send/receive cookies later (authentication is not implemented yet).

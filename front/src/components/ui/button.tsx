@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { ComponentProps } from "react";
 
 import type { Size } from "@/types";
@@ -21,6 +22,17 @@ const sizes: Record<Size, string> = {
   lg: "h-12 px-7 text-lg",
 };
 
+/** The look of a button, for elements that are not `<button>` (a link that must look like one). */
+export function buttonClasses(variant: ButtonVariant = "primary", size: Size = "md", className?: string): string {
+  return cn(
+    "inline-flex cursor-pointer items-center justify-center gap-2 rounded-control font-semibold transition-colors",
+    "disabled:cursor-not-allowed disabled:opacity-60",
+    variants[variant],
+    sizes[size],
+    className,
+  );
+}
+
 export type ButtonProps = ComponentProps<"button"> & {
   variant?: ButtonVariant;
   size?: Size;
@@ -42,13 +54,7 @@ export function Button({
       type={type}
       disabled={disabled || loading}
       aria-busy={loading || undefined}
-      className={cn(
-        "inline-flex cursor-pointer items-center justify-center gap-2 rounded-control font-semibold transition-colors",
-        "disabled:cursor-not-allowed disabled:opacity-60",
-        variants[variant],
-        sizes[size],
-        className,
-      )}
+      className={buttonClasses(variant, size, className)}
       {...props}
     >
       {loading && (
@@ -61,4 +67,14 @@ export function Button({
       {children}
     </button>
   );
+}
+
+export type ButtonLinkProps = ComponentProps<typeof Link> & {
+  variant?: ButtonVariant;
+  size?: Size;
+};
+
+/** A navigation link that looks like a {@link Button}. */
+export function ButtonLink({ variant = "primary", size = "md", className, ...props }: ButtonLinkProps) {
+  return <Link className={buttonClasses(variant, size, className)} {...props} />;
 }
