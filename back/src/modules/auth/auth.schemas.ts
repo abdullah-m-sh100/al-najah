@@ -172,3 +172,19 @@ export type VerifyEmailInput = z.output<typeof verifyEmailSchema>;
 /** `POST /auth/resend-verification` (§4.3). */
 export const resendVerificationSchema = z.strictObject({ email: emailField });
 export type ResendVerificationInput = z.output<typeof resendVerificationSchema>;
+
+/**
+ * `POST /auth/login` (§4.4): the password is only "a string of 1-128 characters" — NO policy check, so old passwords
+ * keep working and the policy is not leaked. Length is counted in characters, as at registration.
+ */
+const loginPassword = z.string().transform((value, ctx) => {
+  const size = length(value);
+  if (size < 1) fail(ctx, "too_short");
+  else if (size > 128) fail(ctx, "too_long");
+  return value;
+});
+export const loginSchema = z.strictObject({ email: emailField, password: loginPassword });
+export type LoginInput = z.output<typeof loginSchema>;
+
+/** `POST /auth/logout` (§4.5): an empty object (the Frontend always sends `{}`). */
+export const logoutSchema = z.strictObject({});

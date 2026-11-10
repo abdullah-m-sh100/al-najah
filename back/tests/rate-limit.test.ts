@@ -238,7 +238,6 @@ describe("contract presets on the real app (AC-REG-09, AC-VER-08 IP part, AC-COR
 
   it.each([
     ["register", "/api/v1/auth/teacher/register", 5],
-    ["login", "/api/v1/auth/login", 10],
     ["verify-email", "/api/v1/auth/verify-email", 20],
     ["resend-verification", "/api/v1/auth/resend-verification", 5],
     ["complete-registration", "/api/v1/auth/teacher/complete-registration", 20],
@@ -247,8 +246,9 @@ describe("contract presets on the real app (AC-REG-09, AC-VER-08 IP part, AC-COR
     const app = createApp();
 
     // guards passed: the route answers 400 (built, empty body) or the JSON 404 (login/logout: T-9, not built yet)
-    const built = !path.endsWith("/login") && !path.endsWith("/logout");
-    for (let i = 0; i < max; i++) expect((await post(app, path)).status).toBe(built ? 400 : 404);
+    // Every route is built now: validation answers 400, logout answers 200 (the budget is consumed on arrival either way).
+    const answer = path.endsWith("/logout") ? 200 : 400;
+    for (let i = 0; i < max; i++) expect((await post(app, path)).status).toBe(answer);
     const blocked = await post(app, path);
 
     expect(blocked.status).toBe(429);
@@ -278,7 +278,7 @@ describe("contract presets on the real app (AC-REG-09, AC-VER-08 IP part, AC-COR
   it("limiters are independent per endpoint", async () => {
     const app = createApp();
     for (let i = 0; i < 6; i++) await post(app, "/api/v1/auth/teacher/register");
-    expect((await post(app, "/api/v1/auth/login")).status).toBe(404);
+    expect((await post(app, "/api/v1/auth/login")).status).toBe(400); // its own (failure-only) limiter is untouched
   });
 
   it("each createApp() has its own state", async () => {
@@ -297,19 +297,19 @@ describe("contract presets on the real app (AC-REG-09, AC-VER-08 IP part, AC-COR
 
   it("only the endpoint's own method is limited, and sub-paths are not", async () => {
     const app = createApp();
-    for (let i = 0; i < 10; i++) await request(app).get("/api/v1/auth/login").set("Origin", FRONTEND); // GET → 404
-    for (let i = 0; i < 10; i++) await post(app, "/api/v1/auth/login/extra");
-    expect((await post(app, "/api/v1/auth/login")).status).toBe(404);
+    for (let i = 0; i < 10; i++) await request(app).get("/api/v1/auth/teacher/register").set("Origin", FRONTEND); // GET → 404
+    for (let i = 0; i < 10; i++) await post(app, "/api/v1/auth/teacher/register/extra");
+    expect((await post(app, "/api/v1/auth/teacher/register")).status).toBe(400);
   });
 
   it("the differently-cased path is the same endpoint and shares the budget", async () => {
     const app = createApp();
-    for (let i = 0; i < 5; i++) await post(app, "/API/V1/AUTH/LOGIN");
-    for (let i = 0; i < 5; i++) await post(app, "/api/v1/auth/login");
-    expect((await post(app, "/api/v1/auth/login")).status).toBe(429);
+    for (let i = 0; i < 3; i++) await post(app, "/API/V1/AUTH/TEACHER/REGISTER");
+    for (let i = 0; i < 2; i++) await post(app, "/api/v1/auth/teacher/register");
+    expect((await post(app, "/api/v1/auth/teacher/register")).status).toBe(429);
   });
 
-  it("the per-(email, IP) login limiter exists but is intentionally not mounted yet (T-9)", () => {
+  it("the per-(email, IP) login limiter is built here and mounted inside the login route chain (T-9)", () => {
     const limiters = createAuthRateLimiters();
     expect(limiters.loginPerEmail.name).toBe("login-per-email");
     expect(limiters.loginPerEmail.size()).toBe(0);

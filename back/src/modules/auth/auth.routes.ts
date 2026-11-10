@@ -1,10 +1,19 @@
-import { Router } from "express";
+import { Router, type RequestHandler } from "express";
 
 import { env } from "../../config/env.js";
+import { createAuthRateLimiters } from "../../middlewares/rate-limit.js";
 import { sendSuccess } from "../../utils/api-response.js";
+import { clearSessionCookie, readSessionCookie, setSessionCookie } from "../../utils/cookies.js";
+import { AppError } from "../../utils/app-error.js";
+import { logger } from "../../utils/logger.js";
 import { parseBody } from "../../utils/validation.js";
 import { createMailService, type MailService } from "../mail/index.js";
-import { completeRegistrationSchema, registerTeacherSchema, resendVerificationSchema, verifyEmailSchema } from "./auth.schemas.js";
+import { createAuthMiddleware, type AuthMiddleware } from "./auth.middleware.js";
+import { completeRegistrationSchema, loginSchema, logoutSchema, registerTeacherSchema, resendVerificationSchema, verifyEmailSchema } from "./auth.schemas.js";
+import { toAuthUser } from "./auth-user.mapper.js";
+import { createLoginService, type LoginService } from "./login.service.js";
+import { TeacherProfile } from "./models/teacher-profile.model.js";
+import { getSessionService, type SessionService } from "./session.service.js";
 import type { Clock } from "./clock.js";
 import { getPasswordHasher, type PasswordHasher } from "./password-hasher.js";
 import { mongoPendingRegistrationRepository, type PendingRegistrationRepository } from "./pending-registration.repository.js";
@@ -20,6 +29,10 @@ import { createRegistrationService, type RegistrationService } from "./registrat
 export interface AuthServices {
   pending: PendingRegistrationService;
   registration: RegistrationService;
+  login: LoginService;
+  sessions: SessionService;
+  /** `requireAuth` & co., bound to the same session service. */
+  auth: AuthMiddleware;
 }
 
 /** Everything the services depend on; each part is replaceable so tests can inject faults and a clock. */
@@ -30,12 +43,16 @@ export interface AuthServicesOptions {
   getPasswordHasher?: () => Promise<PasswordHasher>;
   now?: Clock;
   sleep?: (ms: number) => Promise<void>;
+  /** Replaces the process-wide session service (tests: an injected clock). */
+  sessions?: SessionService;
 }
 
 export function createAuthServices(options: AuthServicesOptions = {}): AuthServices {
   const repository = options.repository ?? mongoRegistrationRepository;
   const pending = options.pendingRepository ?? mongoPendingRegistrationRepository;
   const clock = options.now ? { now: options.now } : {};
+  const sessions = options.sessions ?? getSessionService();
+  const hasher = options.getPasswordHasher ?? getPasswordHasher;
 
   return {
     pending: createPendingRegistrationService({
@@ -49,17 +66,26 @@ export function createAuthServices(options: AuthServicesOptions = {}): AuthServi
     registration: createRegistrationService({
       pending,
       repository,
-      getPasswordHasher: options.getPasswordHasher ?? getPasswordHasher,
+      getPasswordHasher: hasher,
       ...clock,
       ...(options.sleep ? { sleep: options.sleep } : {}),
     }),
+    login: createLoginService({ getPasswordHasher: hasher, sessions, ...clock }),
+    sessions,
+    auth: createAuthMiddleware(sessions),
   };
 }
 
 const GENERIC_MESSAGE = "If this email can be used for registration, a verification email has been sent.";
 
-export function createAuthRouter(services: AuthServices): Router {
+export interface AuthRouterOptions {
+  /** The per-(email, IP) login limiter (§2.10): it needs the parsed body, so it runs inside the route chain. */
+  loginPerEmail?: RequestHandler;
+}
+
+export function createAuthRouter(services: AuthServices, options: AuthRouterOptions = {}): Router {
   const router = Router();
+  const loginPerEmail = options.loginPerEmail ?? createAuthRateLimiters().loginPerEmail.middleware;
 
   // Step 1 (§4.1). 202 and the same body for every well-formed email: whether an account exists, a request is open
   // or the limits stopped the send is never revealed. The email attempt is NOT awaited, so the response time does not
@@ -89,6 +115,44 @@ export function createAuthRouter(services: AuthServices): Router {
     const input = parseBody(completeRegistrationSchema, req.body);
     const user = await services.registration.completeRegistration(input);
     sendSuccess(res, { user }, "Registration completed. Your account is waiting for approval.", 201);
+  });
+
+  // Login (§4.4). The IP-level limiter already ran before parsing; the per-(email, IP) one runs here, after it. Failures
+  // (HTTP 401) are counted; successes and the 403 status gates are not. Sets the cookie on success only.
+  router.post("/login", loginPerEmail, async (req, res) => {
+    const { email, password } = parseBody(loginSchema, req.body);
+    const presented = readSessionCookie(req);
+    const result = await services.login.login({
+      email,
+      password,
+      presentedToken: presented.state === "valid" ? presented.value : null,
+      client: { ip: req.ip ?? null, userAgent: req.get("user-agent") ?? null },
+    });
+    // A presented-but-invalid cookie is simply replaced by the new one; a valid one was revoked by the service.
+    setSessionCookie(res, result.session.token, result.session.maxAgeSeconds);
+    sendSuccess(res, { user: result.user }, "Logged in successfully");
+  });
+
+  // Logout (§4.5): idempotent. A missing, expired, revoked or unknown session still gets 200 and the clearing cookie.
+  router.post("/logout", async (req, res) => {
+    parseBody(logoutSchema, req.body);
+    const cookie = readSessionCookie(req);
+    if (cookie.state === "valid") await services.sessions.revokeByToken(cookie.value);
+    clearSessionCookie(res);
+    sendSuccess(res, null, "Logged out");
+  });
+
+  // Current user (§4.6). The ONLY GET behind requireAuth: the server checks the session, revalidates the user and
+  // may renew the cookie (Frontend-originated requests only). Nothing the client sends decides role or status.
+  router.get("/me", services.auth.requireAuth, async (req, res) => {
+    const auth = req.auth;
+    if (!auth) throw new AppError(401, "UNAUTHENTICATED", "Authentication required");
+    const profile = auth.user.role === "teacher" ? await TeacherProfile.findOne({ userId: auth.user._id }).lean() : null;
+    if (auth.user.role === "teacher" && !profile) {
+      logger.error(`auth.integrity.missing_profile userId=${auth.user._id.toString()}`);
+      throw new AppError(500, "INTERNAL_SERVER_ERROR", "An unexpected error occurred");
+    }
+    sendSuccess(res, { user: toAuthUser(auth.user, profile) });
   });
 
   return router;

@@ -5,6 +5,8 @@ import request from "supertest";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { createApp } from "../src/app.js";
+import { createAuthServices } from "../src/modules/auth/auth.routes.js";
+import { noDatabaseSessions } from "./helpers/no-database-sessions.js";
 import { isOriginAllowed } from "../src/middlewares/security.js";
 
 const FRONTEND = "http://localhost:3000";
@@ -13,8 +15,9 @@ const COOKIE = "alnajah_sid=q3R9mB0nT1vYk7d2Fz4sXw8uLpHcAe6JgN5oIiMtVbE";
 /** The six unsafe endpoints of Sprint 1 (v0.4 added complete-registration). Guards run before routing, so a request that passes them reaches the route:
  * "passes the guard" is observed as the route's own answer — `400 VALIDATION_ERROR` for the four endpoints built
  * so far (T-8b; the body is deliberately empty), and the JSON `404` for login and logout (T-9, not built yet). */
-const BUILT = new Set(["/api/v1/auth/teacher/register", "/api/v1/auth/verify-email", "/api/v1/auth/resend-verification", "/api/v1/auth/teacher/complete-registration"]);
-const passedStatus = (path: string): number => (BUILT.has(path) ? 400 : 404);
+const LOGOUT = "/api/v1/auth/logout";
+/** What a request with body `{}` that passed every guard gets from its route: validation errors, or 200 for logout. */
+const passedStatus = (_path: string): number => (_path === LOGOUT ? 200 : 400);
 const UNSAFE_PATHS = [
   "/api/v1/auth/teacher/register",
   "/api/v1/auth/verify-email",
@@ -26,9 +29,11 @@ const UNSAFE_PATHS = [
 
 // A fresh app per test: every createApp() owns its own rate-limiter state, so the many requests
 // these tests send to the same auth paths can never trip a limit.
-let app = createApp();
+// These tests exercise the guard pipeline without MongoDB: the session service is a stand-in that never touches a database.
+const newApp = () => createApp({ auth: createAuthServices({ sessions: noDatabaseSessions }) });
+let app = newApp();
 beforeEach(() => {
-  app = createApp();
+  app = newApp();
 });
 
 describe("isOriginAllowed — the §2.11.2 decision table", () => {
@@ -76,10 +81,11 @@ describe("origin guard on unsafe endpoints (AC-CSRF-01 … 05, T-2)", () => {
       }
     });
 
-    it("an allowed Origin passes the guards (the route answers: 400 for built endpoints, JSON 404 otherwise)", async () => {
+    it("an allowed Origin passes the guards (the route answers: 400 validation, or 200 for logout)", async () => {
       const res = await post().set("Origin", FRONTEND).set("Cookie", COOKIE);
       expect(res.status).toBe(passedStatus(path));
-      expect(res.body.error.code).toBe(BUILT.has(path) ? "VALIDATION_ERROR" : "NOT_FOUND");
+      if (path === LOGOUT) expect(res.body.success).toBe(true);
+      else expect(res.body.error.code).toBe("VALIDATION_ERROR");
     });
 
     it("AC-CSRF-04: neither Origin nor Referer → 403 with the session cookie, passes without cookies", async () => {
@@ -276,7 +282,8 @@ describe("preflight and safe methods (AC-CSRF-08, 11)", () => {
       .set("X-HTTP-Method-Override", "GET")
       .send("{}");
 
-    expect(allowed.status).toBe(404);
+    // POST is the method that ran: the override header never turned it into a GET (which would be a 404 here)
+    expect(allowed.status).toBe(200);
   });
 });
 
@@ -325,7 +332,7 @@ describe("AC-CSRF-09: GET allow-list", () => {
   }
 
   // Today: only GET /api/v1/health (app → apiV1Router → healthRouter → "/").
-  const ALLOWED_GET_ROUTES = ["2:/"];
+  const ALLOWED_GET_ROUTES = ["2:/", "2:/me"]; // health, and GET /auth/me since T-9
 
   it("registers no GET/HEAD route beyond the allow-list", () => {
     const stack = (app as unknown as { router: { stack: Layer[] } }).router.stack;

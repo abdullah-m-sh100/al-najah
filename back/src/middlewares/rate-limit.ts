@@ -159,7 +159,8 @@ export function createAuthRateLimiters(now?: () => number) {
 
   return {
     register: createRateLimiter({ ...common, name: "register", windowMs: HOUR, max: 5 }),
-    login: createRateLimiter({ ...common, name: "login", windowMs: 15 * MINUTE, max: 10 }),
+    /** F-5 (§2.10): failures only (HTTP 401), 20 per 15 minutes per IP. A classroom behind one address is never locked out by successes. */
+    login: createRateLimiter({ ...common, name: "login", windowMs: 15 * MINUTE, max: 20, countOn: "failure" }),
     verifyEmail: createRateLimiter({ ...common, name: "verify-email", windowMs: HOUR, max: 20 }),
     /** Contract v0.4 §2.10: each valid attempt hashes a password, so it has its own IP limit. */
     completeRegistration: createRateLimiter({ ...common, name: "complete-registration", windowMs: HOUR, max: 20 }),

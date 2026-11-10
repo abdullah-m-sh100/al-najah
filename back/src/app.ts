@@ -59,7 +59,7 @@ export function createApp(options: AppOptions = {}): Express {
 
   configureBodyParsers(app);
 
-  app.use("/api/v1", createApiV1Router(options.auth));
+  app.use("/api/v1", createApiV1Router(options.auth, { loginPerEmail: limits.loginPerEmail.middleware }));
 
   app.use(notFoundHandler);
   app.use(errorHandler);

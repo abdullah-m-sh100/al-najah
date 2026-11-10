@@ -9,7 +9,8 @@
 | **Last pass (S1-DEC-01)** | **Documentation only.** No application code, dependency or branch was touched; the test counts in §3 are from the previous code pass. |
 | **Code pass (BE-02A)** | T-1b implemented and the read-only inspection of `alnajah_dev.users` run. Backend: typecheck ✅, build ✅, **449 tests passed** in 14 files. Details: [`be-02a-t1b-and-users-inspection-report.md`](be-02a-t1b-and-users-inspection-report.md). |
 | **Code pass (FE-02A)** | Frontend part of T-13 and F-6: `AuthProvider`, guards, registration, login, verification, pending/rejected/suspended screens. Frontend: typecheck ✅, lint ✅, **62 tests**, build ✅; 77 browser checks against a **mock** API. |
-| **Latest code pass (S1-UNIFIED-03, 2026-11-10)** | Checkpoint `1209149`, then **RB-1 resolved by email-first registration** (contract **v0.4**, decision D-21): new `pendingRegistrations` collection, `POST /auth/teacher/complete-registration`, a read-only `verify-email`, an email-only `register`, Frontend flow, local mail outbox. Backend: typecheck ✅, build ✅, **998 tests passed** in 27 files (948 before). Frontend: typecheck ✅, lint ✅, **72 tests** ✅, build ✅. **37/37 real-browser checks against the real API on `alnajah_test`.** **Nothing was written to `alnajah_dev`.** Work after the checkpoint is not committed. Details in §12. |
+| **Latest code pass (S1-UNIFIED-04, 2026-11-10)** | Checkpoint `5224f79`, then **F-5** (failure-only login limits) and **T-9** (`POST /auth/login`, `POST /auth/logout`, `GET /auth/me`). Backend: typecheck ✅, build ✅, **1090 tests passed** in 30 files (998 before). Frontend: typecheck ✅, lint ✅, **72 tests** ✅, build ✅ — **no Frontend change was needed**. **59/59 real-browser checks** (real Next.js + real API + `alnajah_test`, no mock): register → verify → complete → login → refresh → logout. **Nothing was written to `alnajah_dev`.** Work after the checkpoint is not committed. Details in §13. |
+| **Code pass (S1-UNIFIED-03, 2026-11-10)** | Checkpoint `1209149`, then **RB-1 resolved by email-first registration** (contract **v0.4**, decision D-21): new `pendingRegistrations` collection, `POST /auth/teacher/complete-registration`, a read-only `verify-email`, an email-only `register`, Frontend flow, local mail outbox. Backend: typecheck ✅, build ✅, **998 tests passed** in 27 files (948 before). Frontend: typecheck ✅, lint ✅, **72 tests** ✅, build ✅. **37/37 real-browser checks against the real API on `alnajah_test`.** **Nothing was written to `alnajah_dev`.** Work after the checkpoint is not committed. Details in §12. |
 | **Code pass (S1-UNIFIED-02, 2026-11-10)** | Local checkpoint commit `abae06b`, then **T-14** (Arabic verification email) and **T-8** (`POST /auth/teacher/register`, `POST /auth/verify-email`, `POST /auth/resend-verification`). Backend: typecheck ✅, build ✅, **948 tests passed** in 25 files (688 before). Frontend: typecheck ✅, lint ✅, **62 tests** ✅, build ✅, not modified. **Nothing was written to `alnajah_dev`.** Work after the checkpoint is not committed. Details in §11. **Release blocker RB-1 (account pre-hijacking) is open (§11.4).** |
 | **Code pass (S1-UNIFIED-01, 2026-11-10)** | **T-5** (models), **T-6** (`PasswordHasher`, `argon2@0.45.2`), **T-7** (session service, `requireAuth`/`requireRole`/`requireApproved`, `isFrontendInitiated`, `toAuthUser`), the explicit **`db:ensure-indexes`** command (rest of T-5a) and the user/session fixtures (T-12). Backend: typecheck ✅, build ✅, **688 tests passed** in 21 files (+239). Frontend re-verified unchanged. **Nothing was written to `alnajah_dev`.** Nothing is committed. Details in §10. |
 
@@ -45,7 +46,7 @@ Legend: ✅ done and verified · ◐ partly done · **ready** = nothing blocks s
 | T-12 | Test-database guard and user/session fixtures | ✅ | guard (earlier) + `tests/helpers/auth-fixtures.ts` (S1-UNIFIED-01) |
 | T-13 | Frontend types, client, wrappers, Arabic catalogue, `AuthProvider`, guards and pages | ✅ Frontend / ◐ end-to-end | done in FE-02A; a real end-to-end run needs T-8/T-9 (the six routes do not exist yet) |
 | **T-1b** | `TRUST_PROXY`, `UNVERIFIED_ACCOUNT_TTL_HOURS`, refuse `__Host-` outside production | ✅ | done in BE-02A; see [`be-02a-t1b-and-users-inspection-report.md`](be-02a-t1b-and-users-inspection-report.md) |
-| **F-5** | Login IP limiter: failures only, 20 per 15 min | **ready** | code differs from contract today |
+| **F-5** | Login IP limiter: failures only, 20 per 15 min | ✅ | done in S1-UNIFIED-04 (§13); the per-(email, IP) limiter (5 failures / 15 min) is mounted in the login chain |
 | **F-6** | Client: `Content-Type` only on requests with a body | ✅ | done in FE-02A (`front/src/lib/api-client.ts`); verified in a real browser against a mock |
 | **T-5a** | Read-only inspection of existing `users` data + `db:ensure-indexes` | ✅ built / ⏳ not run on `alnajah_dev` | inspection re-run 2026-11-10: still **0 documents, only `_id_`, READY**. `npm run db:ensure-indexes` is built (preview by default; `--execute` creates missing indexes only). Its **preview** against `alnajah_dev` shows 7 indexes to create. **It has not been executed there**: that needs the owner's go-ahead (R-DB4) |
 | T-5 | Models and indexes | ✅ code and tests / ⏳ use on `alnajah_dev` | `User`, `TeacherProfile`, `Session` with explicit collection names, `schemaVersion = 1`, `select: false` secrets, `autoIndex`/`autoCreate` off outside tests. Verified on `alnajah_test` only. Using them against `alnajah_dev` still follows R-DB1…R-DB4 |
@@ -54,11 +55,11 @@ Legend: ✅ done and verified · ◐ partly done · **ready** = nothing blocks s
 | **T-14** | Arabic verification email template | ✅ | `src/modules/mail/templates/verification-email.ts`; AC-LANG-03 covered by `tests/verification-email.test.ts` (S1-UNIFIED-02) |
 | T-8 | Register, verify, resend — v0.3 design | superseded | replaced by T-8b (§12); the v0.3 code and tests were removed |
 | **T-8b** | **Email-first registration (v0.4)** | ✅ | four POST endpoints, `pendingRegistrations`, Frontend flow, local outbox; **RB-1 resolved** (§12.3) |
-| T-9 | Login, logout, me | **ready** after its prerequisites | T-3, F-5, T-6, T-7 |
+| T-9 | Login, logout, me | ✅ | `POST /auth/login`, `POST /auth/logout`, `GET /auth/me`; AC-LOG-*, AC-ME-*, AC-RL-*, AC-CSRF-09/10 covered (§13) |
 | T-10 | Sweeper: orphan profiles + unverified expiry | **ready** after T-5 | |
 | T-11 | Admin bootstrap CLI | *Sprint 2* | OD-09b |
 
-**Recommended order (done: T-1b, T-5a, T-5, T-6, T-7, T-14, T-8b, F-6, Frontend of T-13):** F-5 → T-9 → T-10 → run `db:ensure-indexes` on `alnajah_dev` after the owner's go-ahead → real end-to-end login check of T-13.
+**Recommended order (done: T-1b, T-5a, T-5, T-6, T-7, T-14, T-8b, F-5, T-9, F-6, T-13):** T-10 → run `db:ensure-indexes` on `alnajah_dev` after the owner's go-ahead → Sprint 1 closing review.
 
 ## 3. Verification results (previous code pass; unchanged since)
 
@@ -335,3 +336,55 @@ Nothing in `User`, `TeacherProfile` or `Session` semantics changed. A bug the ne
 ### 12.8 Not done / still open
 
 Login, logout, `GET /auth/me` are **not implemented**, so full browser authentication E2E does not exist (the new E2E ends at "account created, pending approval, not logged in"). T-10 (sweeper) now only has to remove orphan profiles. Remaining Sprint 1: **F-5, T-9, T-10**; the owner-approved `db:ensure-indexes` run on `alnajah_dev` (10 indexes); a real login E2E. The work after checkpoint `1209149` is uncommitted.
+
+## 13. S1-UNIFIED-04 — login, logout, current user, failure-based limits, real full-stack E2E (2026-11-10)
+
+### 13.1 Checkpoint
+
+The S1-UNIFIED-03 work (49 entries) was reviewed (no secret — only a fake value in a test; `back/.env` and `back/.local-mail/` ignored; nothing generated staged), re-verified (backend 998/998, frontend 72/72, typecheck/lint/build green) and committed locally as **`5224f79` — `chore(auth): checkpoint email-first registration`** (on top of `1209149`). Not pushed. Everything below is uncommitted work after that checkpoint.
+
+### 13.2 Built (contract v0.4 §4.4–§4.6, §2.10, F-5, T-9 — contract not changed)
+
+| Endpoint | Behaviour |
+| --- | --- |
+| `POST /api/v1/auth/login` | strict body `{ email, password }` (password: 1–128 characters, **no policy**, counted in characters) → look up (absent or legacy document → **dummy verification**) → Argon2id verify → `INVALID_CREDENTIALS` for unknown email and wrong password alike → status gate **after** the password is proven (`EMAIL_NOT_VERIFIED`, `ACCOUNT_REJECTED` / `ACCOUNT_SUSPENDED` with `details.reason`) → teacher-without-profile → `500` + `auth.integrity.missing_profile` → revoke the session the request presented (no fixation) → new opaque session (only its SHA-256 stored) → `lastLoginAt`, rehash if the parameters are outdated (`passwordChangedAt` untouched) → `200 { user }` + `Set-Cookie` |
+| `POST /api/v1/auth/logout` | body `{}`; revokes the current session only; always sends the clearing cookie; `200 { data: null }` for a valid, missing, unknown, expired, revoked or malformed cookie (idempotent) |
+| `GET /api/v1/auth/me` | `requireAuth` (§2.6.1: cookie shape, session, revocation, idle and absolute expiry, user revalidation, status, `passwordChangedAt`) → `200 { user }`; renewal and the re-sent cookie only for Frontend-originated requests |
+
+Files: `modules/auth/login.service.ts` (new), `auth.routes.ts` (three routes; `AuthServices` now carries `login`, `sessions`, `auth`), `auth.schemas.ts` (`loginSchema`, `logoutSchema`), `modules/index.ts` and `app.ts` (the per-email limiter is passed into the router), `middlewares/rate-limit.ts` (**F-5**).
+
+**F-5 (§2.10):** the IP-level login limiter now counts **failures only** (HTTP 401), **20 per 15 minutes** per IP; the per-(email, IP) limiter (**5 failures / 15 min**) is mounted inside the login chain, after body parsing. Successes and the 403 status gates never consume a budget; unparsable bodies never reach it; a burst of parallel guesses is counted on arrival (30 simultaneous → exactly 20 pass, 10 get `429`); `429` carries `details.retryAfterSeconds` and `Retry-After`. Registration (5/h), verification (20/h), completion (20/h), resend (5/h), logout (120/min) and `/me` (120/min) limits are unchanged.
+
+**GET allow-list (AC-CSRF-09):** now exactly `["2:/", "2:/me"]`, as the contract prescribes.
+
+### 13.3 Frontend
+
+**No Frontend source change was needed.** The existing `AuthProvider`, login form, guards, pending-approval page, logout button and Arabic catalogue (built in FE-02A against the contract) work unchanged against the real API — proven by 59 real-browser checks (§13.5). Nothing duplicated, nothing rebuilt, no mock in production code.
+
+### 13.4 Tests and database
+
+| Check | Result |
+| --- | --- |
+| Backend `typecheck` / `build` | ✅ / ✅ |
+| Backend `npm test` | ✅ **1090 passed, 0 failed, 0 skipped**, 30 files (998 before; +92), two consecutive full runs. New: `auth-login` 55, `auth-session-api` 30, `login-limiter` 8; updated: `security` 125, `rate-limit` 31, helpers |
+| Frontend `typecheck` / `lint` / `test` / `build` | ✅ / ✅ / ✅ **72 passed** / ✅ (unchanged) |
+| Compiled output in Node ESM | ✅ login service and the eight limiters import from `dist/` |
+| Database | all writing tests use `alnajah_test` (guard unchanged); **`alnajah_dev` re-checked at the end: 0 documents, only `_id_`, READY; `teacherProfiles`, `sessions`, `pendingRegistrations` absent; `db:ensure-indexes` only previewed (10 to create)**; no admin created anywhere but as a test fixture in `alnajah_test` |
+
+### 13.5 Real full-stack E2E (no mock) — executed, 59/59
+
+Headless Chrome → the production Next.js build → the real compiled API → MongoDB `alnajah_test`, with the local outbox. Covered, in order: email request; link from the local outbox; verification page; completion; `pending_approval`; login page; wrong password and unknown email (same Arabic message); real login; **cookie `HttpOnly`, `SameSite=Lax`, `Path=/`, 43-character value, not readable by JavaScript, nothing in `localStorage`/`sessionStorage`**; only the SHA-256 stored; login body = email + password only; **browser refresh restores the session through `/auth/me`**; `/auth/me` is a simple GET (no preflight); guards (`/teacher` and `/admin` for a pending teacher, `/login` and `/register/teacher` for an authenticated user); approval fixture → `/teacher`; **logout through the UI → cookie gone, session revoked in the database, old cookie replayed → `401 SESSION_EXPIRED`, `/teacher` → `/login?next=%2Fteacher`**; safe `next` (open redirect `//evil.example.com`, `/admin` for a teacher, legitimate `/teacher`); suspension mid-session → `/login` with the Arabic notice and reason, session revoked; suspended and rejected login notices; expired session notice; admin and student fixtures; **sixth failed login → Arabic throttling message with a countdown and a disabled button, API `429` with `Retry-After`, another email on the same IP not throttled**; CORS/Origin (`403`, `415`, no ACAO for a foreign origin, text/plain blocked by preflight); no overflow at 375/768/1440, `dir="rtl"`, Cairo; no password in any URL; no unexpected console error.
+**Not covered, honestly:** "approved-only routes" are blocked for pending teachers by the **client guard** in the browser and by `requireApproved` in HTTP tests on throw-away routes; no real approved-only API endpoint exists yet. Admin approval/rejection (Sprint 2) is simulated only by test fixtures. Production `Secure` cookies were not exercised over HTTPS (unit-tested attributes only).
+
+### 13.6 Differences from the contract and observations (v0.4 not edited)
+
+1. After 5 failures for one (email, IP) the limiter answers `429` **before** verifying anything, so even the correct password is throttled until the window ends (the contract's "not locked" is satisfied because another IP, or the window, restores access; it is still a limiter-before-handler design).
+2. A database failure during logout propagates as `500` and the cookie is **not** cleared (the session could not be revoked; pretending otherwise would be wrong); the contract is silent.
+3. `/auth/me` is limited at 120/min per IP counting unauthenticated calls too (§2.10 as written).
+4. The Frontend's expired-session notice on a cold load (`reason: "expired"` from the first `/me`) remains a Frontend interpretation of §7.3/§7.6, confirmed working.
+5. A legacy document found at login is answered as an unknown email after a dummy verification and logged by id only (R-DB3).
+6. No contradiction in the contract was found.
+
+### 13.7 Remaining for Sprint 1
+
+**T-10** (the sweeper: orphan profiles only now); the owner-approved run of `db:ensure-indexes` on `alnajah_dev` (10 indexes); a real approved-only endpoint check once one exists. Sprint 2 (admin approval, first admin) is not started. The work after checkpoint `5224f79` is uncommitted.
