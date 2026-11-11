@@ -1,4 +1,10 @@
+import { fileURLToPath } from "node:url";
+
 import { defineConfig } from "vitest/config";
+
+// A file that never exists: `dotenv/config` (loaded by src/config/env.ts) silently reads nothing from it, so the
+// developer's local .env can never leak into the test process or into child processes started by tests.
+export const NO_LOCAL_ENV_FILE = fileURLToPath(new URL("./tests/.no-local-env-file-in-tests", import.meta.url));
 
 export default defineConfig({
   test: {
@@ -16,6 +22,7 @@ export default defineConfig({
       PORT: "4000",
       MONGODB_URI: "mongodb://127.0.0.1:27017/alnajah_test",
       FRONTEND_URL: "http://localhost:3000",
+      DOTENV_CONFIG_PATH: NO_LOCAL_ENV_FILE,
     },
   },
 });

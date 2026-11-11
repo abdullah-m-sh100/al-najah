@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 import { indexingPolicy } from "../src/modules/auth/models/model-options.js";
+import { isolatedChildEnv } from "./helpers/child-env.js";
 
 // Deliberately separate from the model tests: they import the models in this process, and a model built under
 // NODE_ENV=test waits for a connection, which these slow sub-process tests would delay past its buffering limit.
@@ -34,13 +35,13 @@ describe("T-5 policy: indexes and collections are never built implicitly outside
     const result = spawnSync(process.execPath, [join(BACK, "node_modules", "tsx", "dist", "cli.mjs"), "--input-type=module", "-e", script], {
       cwd: BACK,
       encoding: "utf8",
-      env: {
-        ...process.env,
+      // Explicit configuration only: no local-only value of a developer's .env (MAIL_LOCAL_OUTBOX) is inherited.
+      env: isolatedChildEnv({
         NODE_ENV: nodeEnv,
         DOTENV_CONFIG_PATH: join(BACK, "no-such.env"),
         MONGODB_URI: "mongodb://127.0.0.1:27017/alnajah_test", // parsed by env.ts; no connection is made
         ...(nodeEnv === "production" ? { SESSION_COOKIE_NAME: "alnajah_sid" } : {}),
-      },
+      }),
       timeout: 60_000,
     });
     expect(result.status, result.stderr).toBe(0);
