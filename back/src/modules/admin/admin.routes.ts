@@ -1,0 +1,51 @@
+import { Router } from "express";
+
+import { sendSuccess } from "../../utils/api-response.js";
+import { parseBody } from "../../utils/validation.js";
+import type { AuthMiddleware } from "../auth/auth.middleware.js";
+import {
+  approveTeacherSchema,
+  listTeachersQuerySchema,
+  rejectTeacherSchema,
+  teacherIdParamsSchema,
+} from "./admin-teachers.schemas.js";
+import type { TeacherApprovalService } from "./teacher-approval.service.js";
+
+/**
+ * `/api/v1/admin` — admin-only management API (Sprint 2 teacher-approval contract §4).
+ *
+ * EVERY route below sits behind `requireAuth → requireRole("admin") → requireApproved`, mounted once for the whole
+ * router, so a route added later cannot forget it. A session alone is not enough; the role and status are read from
+ * the database on every request (Sprint 1 S-6), never from the client. State changes are POST only: there is no GET
+ * that changes anything, and a GET on an action path is `404 NOT_FOUND`.
+ */
+export function createAdminRouter(auth: AuthMiddleware, teachers: TeacherApprovalService): Router {
+  const router = Router();
+  router.use(auth.requireAuth, auth.requireRole("admin"), auth.requireApproved);
+
+  router.get("/teachers", async (req, res) => {
+    const query = parseBody(listTeachersQuerySchema, { ...req.query });
+    sendSuccess(res, await teachers.list(query));
+  });
+
+  router.get("/teachers/:id", async (req, res) => {
+    const { id } = parseBody(teacherIdParamsSchema, { id: req.params.id });
+    sendSuccess(res, { teacher: await teachers.get(id) });
+  });
+
+  router.post("/teachers/:id/approve", async (req, res) => {
+    const { id } = parseBody(teacherIdParamsSchema, { id: req.params.id });
+    parseBody(approveTeacherSchema, req.body);
+    const teacher = await teachers.approve(id, (req.auth as NonNullable<typeof req.auth>).user._id);
+    sendSuccess(res, { teacher }, "Teacher approved");
+  });
+
+  router.post("/teachers/:id/reject", async (req, res) => {
+    const { id } = parseBody(teacherIdParamsSchema, { id: req.params.id });
+    const { reason } = parseBody(rejectTeacherSchema, req.body);
+    const teacher = await teachers.reject(id, (req.auth as NonNullable<typeof req.auth>).user._id, reason);
+    sendSuccess(res, { teacher }, "Teacher rejected");
+  });
+
+  return router;
+}

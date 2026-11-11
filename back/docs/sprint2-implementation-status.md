@@ -4,6 +4,7 @@ _Contract: Sprint 1 Auth Contract v0.4 (not edited) · branch `development`_
 
 | Pass | Summary |
 | --- | --- |
+| **S2-UNIFIED-03 (2026-11-11)** | **Teacher approval API** (§10, contract `contracts/sprint2-teacher-approval-contract.md`): `GET /admin/teachers`, `GET /admin/teachers/:id`, `POST /admin/teachers/:id/approve`, `POST /admin/teachers/:id/reject`, admin-only, one conditional atomic update per decision, sessions revoked on rejection. No schema change, no new index, no new dependency, no Frontend change. Backend typecheck ✅, build ✅, **+35 tests**; with the test-isolation fix `54141d7` (§10.8) the full suite is **1264/1264** with the owner's unchanged `.env`. Frontend typecheck ✅, lint ✅, **72/72**, build ✅. Compiled-API HTTP smoke on `alnajah_test` **14/14**. `alnajah_dev` read only (the owner's first admin and one pending teacher are there, untouched). Committed as `feat(admin): implement teacher approval backend` (S2-UNIFIED-04). |
 | **S2-UNIFIED-02, part 1 (2026-11-11)** | A full-suite run exposed a **pre-existing Sprint 1 defect** in the development mail outbox (messages written in the same millisecond could be listed out of order — reproduced in 6 of 40 runs). Fixed in its own commit **`b7aca7e` — `fix(mail): ensure deterministic local outbox ordering`** (§9). Then this T-11 work was committed as `feat(admin): implement secure initial admin bootstrap`. Backend **1223/1223**, frontend **72/72**, typecheck/lint/build ✅. `alnajah_dev` read-only preflight: local host, exact ASCII name, `NODE_ENV=development`, 10/10 indexes, **0 users, 0 admins**, reserved id free; `admin:create` dry run `ready: true`; nothing written. **No admin created yet** — waiting for the owner's email, name and explicit write approval. |
 | **S2-UNIFIED-01 (2026-11-11)** | Sprint 1 closed in commit `2ddeccf` (`docs(auth): finalize sprint 1 closure`). **T-11 — first-admin bootstrap command** built: `npm run admin:create`, dry run by default, insert-only, atomic against concurrent runs. Backend: typecheck ✅, build ✅, **1217/1217** (33 files; +57). Frontend unchanged: typecheck ✅, lint ✅, **72/72**, build ✅. Real browser: **20/20** with an admin created by the compiled command on `alnajah_test`; Sprint 1 E2E **59/59**. **No admin and no document was created in `alnajah_dev`** (read-only checks only). Not committed. |
 
@@ -101,3 +102,100 @@ Consequence, accepted: the first admin's id is a known constant. Ids are not sec
 **Fix** (`src/modules/mail/local-outbox.ts`, no dependency): names are now `<13-digit ms>-<6-digit sequence>-<12 hex>.json`. A per-folder sequence, kept in the process, never goes backwards — not within one millisecond, not when the clock steps back, not across two service instances on the same folder; the random part keeps names unique. `createdAt` is the stamped millisecond. Files in the previous format are still listed (oldest within their millisecond) and cleared; foreign files are still ignored. The safety properties are unchanged (git-ignored folder, development only, owner-only permissions, no HTTP access, masked log line, 30-message cap).
 **Limit, stated:** ordering is guaranteed within one process (the API is one process); two processes writing to one folder in the same millisecond keep unique names but no defined order between them.
 **Regression tests** (+6): 34 messages in one frozen millisecond listed exactly newest first and trimmed to 30; a 40-run stress of the original scenario with the real clock; a backwards clock; two instances; the name format and `createdAt`; legacy files with foreign files left alone. A mutation that disabled the sequence made 4 of them fail.
+
+## 10. S2-UNIFIED-03 — teacher approval (Backend)
+
+The contract is `contracts/sprint2-teacher-approval-contract.md` (decisions TA-D-01 … TA-D-11). The Sprint 1 contract v0.4 is not edited.
+
+### 10.1 What was found (audit)
+
+- `users.status` already has every needed value (`pending_approval`, `approved`, `rejected`, `suspended`); `users` already has `statusReason` (≤ 500), `statusChangedAt`, `statusChangedBy` (contract §6.1). **No schema change was needed.**
+- The index `{ role: 1, status: 1, createdAt: -1 }` (the "admin pending teachers queue") already exists in the code and in `alnajah_dev`. **No index was added.**
+- `requireAuth` reloads the user on every request, refuses `rejected` / `suspended` (and revokes that session); `requireApproved` refuses `pending_approval` with `403 ACCOUNT_NOT_APPROVED`; `SessionService.revokeAllForUser` was built in Sprint 1 for this purpose. They were reused, not duplicated.
+- No pagination pattern existed: one is defined by the new contract (§4.1).
+- Sprint 1 §2.11.3 S-3 fixes the GET allow-list and says a new GET route needs a documented update: recorded as TA-D-07 and in the AC-CSRF-09 test.
+
+### 10.2 Implementation
+
+| File | Role |
+| --- | --- |
+| `src/modules/admin/admin-teachers.schemas.ts` | Strict Zod schemas: list query, `:id`, empty approve body, reject body (optional Arabic reason) |
+| `src/modules/admin/admin-teachers.mapper.ts` | Allow-list response shapes (summary, details) |
+| `src/modules/admin/teacher-approval.service.ts` | List, details, approve, reject; the conditional atomic update; revocation after rejection |
+| `src/modules/admin/admin.routes.ts` | The router; `requireAuth → requireRole("admin") → requireApproved` mounted once for all routes |
+| `src/modules/index.ts` | Mounts `/admin` with the same session service and middleware as `/auth` |
+| `src/app.ts`, `src/middlewares/body-parsers.ts` | `/api/v1/admin` gets the `/auth` treatment: `no-store`, JSON-only writes, 16 kB bodies (the origin guard is global) |
+| `tests/admin-teachers.test.ts` | 35 tests (§10.4) |
+| `tests/security.test.ts` | AC-CSRF-09 allow-list + the two admin GET routes (TA-D-07) |
+
+### 10.3 Rules in one place
+
+- Transitions: only `pending_approval` → `approved` / `rejected`. Anything else → `409 TEACHER_STATUS_CONFLICT` with `details.status`.
+- Concurrency: the update's filter contains `status: "pending_approval"`; of N concurrent decisions exactly one succeeds.
+- Not a teacher / legacy / unknown → `404 NOT_FOUND`; malformed id → `400`; missing profile → `409 TEACHER_PROFILE_MISSING`, nothing written.
+- Approval revokes nothing (the next request sees `approved`); rejection revokes all the teacher's sessions; if that revocation fails, `requireAuth` still refuses the session.
+- Audit: `statusChangedAt` (server time), `statusChangedBy` (admin id from the session, never returned), `statusReason`; one log line with ids only.
+- Notifications: not built; when built, after commit and never rolling back (TA-D-08).
+
+### 10.4 Test evidence (`tests/admin-teachers.test.ts`, 35 tests, `alnajah_test` only)
+
+| Required case | Covered by |
+| --- | --- |
+| 1–3 list pending / approved / rejected (and all) | filter test; students, admins and legacy documents never listed |
+| 4 pagination | 7 teachers, pages of 3, exact totals, stable order with equal `createdAt`, page past the end, default size 20 |
+| 5 invalid filters | 12 cases (unknown status, `pending_verification`, repeated, 0, -1, 1.5, text, over 1000, size over 50, unknown keys) |
+| 6 details | the exact response shape; upper-case id |
+| 7, 8 missing / non-teacher | unknown id, admin, student, legacy → 404; 4 malformed ids → 400 |
+| 9 missing profile | list and detail show `null`; approve and reject → 409, nothing written, logged by id |
+| 10, 11 approve / reject | stored status, time, actor; sessions kept (approve) / all revoked, the admin's kept (reject); reason normalised; no reason / `null` |
+| reason validation | empty, 501 characters, no Arabic letter, NUL, tab, number, array → 400; 500 characters accepted |
+| 12, 13 double decision | 409 with the current status for both admins and every combination; the first record unchanged |
+| other transitions | suspended → 409; unknown / admin / student / legacy → 404 |
+| 14 races | approve×10, reject×10, approve vs reject, reject vs approve (8 each): exactly one 200, the rest 409 with the winner's status; **blinded**: 8 requests held until all passed the pre-checks → still exactly one |
+| 15–18 access | 401 without session on all 4 routes; student, approved teacher, pending teacher → 403 on all 4; a teacher on its own id → 403; admin 200; expired admin session → 401; forged role header / query / cookie ignored |
+| guards | foreign Origin, no Origin with cookie → 403; form body → 415; 40 kB body → 413; GET on an action → 404; `no-store` |
+| 19 no leak | deep scan of every response for secret fields; the list carries no phone or biography |
+| 20 injection | `status`, `reason` on approve, `statusChangedBy`, `role`, `statusChangedAt`, array body → 400 `unrecognized_key`, nothing changes |
+| 21 approved access | the SAME session: `/auth/me` approved, teacher feature 200; fresh login with the existing password |
+| 22 rejected denied | old session 401, feature 401, login 403 `ACCOUNT_REJECTED` with the reason and no cookie; revocation failure → still 200, `requireAuth` → 403 and revokes; client-side status / role cookies ignored |
+| 23 pending denied | teacher feature → 403 `ACCOUNT_NOT_APPROVED` before approval |
+| 24 Sprint 1 compatible | admin `/auth/me`, logout, then 401; the whole Sprint 1 suite still passes |
+| 25 dev data never used | the suite runs on `alnajah_test` only; the admin module never names `alnajah_dev` or the reserved first-admin id |
+| module safety | the service contains exactly one `findOneAndUpdate`, conditioned on `pending_approval`, and no delete / unconditional update |
+
+**Mutation checks** (each made, run, reverted): removing `status: "pending_approval"` from the filter → 5 race tests fail; removing the admin-role check → 3 fail; removing the session revocation → 4 fail.
+
+**Compiled API over real HTTP** (`dist/server.js` on port 4100, `alnajah_test`, scratchpad script): 14/14 — real logins, 401/403, list with `no-store`, details, injection 400, approve, repeat 409, the teacher's same session sees `approved`, reject with an Arabic reason, revoked session 401, rejected login 403 with the reason, GET on an action 404, audit fields in the database. Test data removed afterwards. **No browser test was run in this task** (there is no admin UI yet).
+
+### 10.5 Database safety
+
+`alnajah_dev` was **only read** (aggregate counts and index names; no name, email or hash printed): 1 admin (`approved`), 1 teacher (`pending_approval`) with 1 profile, 2 sessions (1 active), 0 pending registrations, 14 indexes. No decision, user, session or index was created, changed or deleted there; the real admin was not used. All writes went to `alnajah_test`, which is emptied after each test file.
+
+### 10.6 Frontend audit and the S2-UNIFIED-04 requirements
+
+Today: `/admin` is a placeholder behind `RouteGuard`; `/teacher/pending-approval` has a "تحديث الحالة" button calling `/auth/me`; the provider refreshes the user on window focus and after `403 ACCOUNT_NOT_APPROVED`, sends `401` to `/login`, and sends `403 ACCOUNT_REJECTED/SUSPENDED` to `/login` with the notice; unknown API error codes become `INTERNAL_SERVER_ERROR`. So an approved teacher reaches `/teacher` on the next refresh and a rejected one ends on `/login`, with no Frontend change.
+
+S2-UNIFIED-04 must build, in Arabic only, RTL, Cairo, without changing the visual identity and without locale routing:
+
+1. **Pending teachers table** on `/admin` (or `/admin/teachers`): name, email (`dir="ltr"`), subjects, grade levels (Arabic labels), years of experience, registration date (Arabic formatting), status badge.
+2. **Status filter**: قيد المراجعة / معتمد / مرفوض / الكل (default قيد المراجعة), kept in the URL query.
+3. **Pagination**: previous / next and "صفحة X من Y", from `pagination`; 20 per page.
+4. **Teacher details view**: every field of contract §4.2; the biography as plain text; "الملف غير مكتمل" when `teacherProfile` is `null` (no decision buttons then).
+5. **Approve button** and **reject button**, shown only for `pending_approval`.
+6. **Confirmation dialogs** for both. The reject dialog has an optional reason field (max 500 characters, with a counter) and says the teacher will see the text.
+7. **Loading states**: the table, the details, and each button while its request runs (disabled, so no double submission).
+8. **Error states**: network, `VALIDATION_ERROR` per field (the reason), `404` ("المعلم غير موجود"), `409 TEACHER_STATUS_CONFLICT` ("تم اتخاذ قرار بشأن هذا المعلم مسبقًا" + refresh), `409 TEACHER_PROFILE_MISSING`, `401` / `403` through the provider.
+9. **Success notifications**: "تم اعتماد المعلم" / "تم رفض طلب المعلم", then the row leaves the pending list.
+10. **Accessibility**: a real `<table>` with headers, labelled buttons, dialogs with focus trap and `Escape`, `aria-live` for notifications, keyboard only, contrast as today.
+11. **Types and catalogue**: add the two new error codes, `details` normalisation and the response types.
+
+### 10.7 Known limitations
+
+- Only the latest decision is recorded (no history); notifications not built; suspension / reinstatement / re-opening not built (OD-08, separate decisions).
+- No rate limit on the admin routes (an admin session is required); revisit with OD-05.
+- The session revocation on rejection is not atomic with the decision (by design, contract §8).
+- `total` is a count per request; fine at this scale.
+
+### 10.8 Pre-existing test-isolation weakness — fixed in `54141d7`
+
+`tests/auth-model-policy.test.ts` ("fresh process with `NODE_ENV=production`") copied `process.env` into its child process, and the test process had already loaded the developer's local `.env` (`src/config/env.ts` imports `dotenv/config`). With `MAIL_LOCAL_OUTBOX=true` in that `.env`, the child was refused by the (correct) production guard. Fixed separately, before this checkpoint, in **`54141d7` — `fix(test): isolate production env validation`**: Vitest sets `DOTENV_CONFIG_PATH` to a file that never exists, and `tests/helpers/child-env.ts` removes local-only variables from explicitly configured children; 6 regression tests (`tests/test-env-isolation.test.ts`) include the real production guard. Production validation is unchanged. With the owner's unchanged `.env`: **1264/1264**.

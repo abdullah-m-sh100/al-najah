@@ -1,15 +1,23 @@
 import { Router } from "express";
 
+import { createAdminRouter } from "./admin/admin.routes.js";
+import { createTeacherApprovalService, type TeacherApprovalService } from "./admin/teacher-approval.service.js";
 import { createAuthRouter, createAuthServices, type AuthRouterOptions, type AuthServices } from "./auth/auth.routes.js";
 import { healthRouter } from "./health/health.routes.js";
 
 /**
  * Aggregates all feature routers. Mounted at /api/v1 by app.ts.
  * The authentication services are injectable so tests can supply a clock, a mail stand-in and fault injection.
+ * The admin API uses the SAME session service and middleware as `/auth` (one source of truth for sessions).
  */
-export function createApiV1Router(auth: AuthServices = createAuthServices(), authOptions: AuthRouterOptions = {}): Router {
+export function createApiV1Router(
+  auth: AuthServices = createAuthServices(),
+  authOptions: AuthRouterOptions = {},
+  teachers: TeacherApprovalService = createTeacherApprovalService({ sessions: auth.sessions }),
+): Router {
   const router = Router();
   router.use("/health", healthRouter);
   router.use("/auth", createAuthRouter(auth, authOptions));
+  router.use("/admin", createAdminRouter(auth.auth, teachers));
   return router;
 }

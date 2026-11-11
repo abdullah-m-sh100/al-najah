@@ -3,17 +3,20 @@ import express, { type Express } from "express";
 
 import { env } from "./config/env.js";
 import { configureTrustProxy } from "./config/trust-proxy.js";
-import { AUTH_MOUNT_PATH, configureBodyParsers } from "./middlewares/body-parsers.js";
+import { ADMIN_MOUNT_PATH, AUTH_MOUNT_PATH, configureBodyParsers } from "./middlewares/body-parsers.js";
 import { errorHandler } from "./middlewares/error-handler.js";
 import { notFoundHandler } from "./middlewares/not-found.js";
 import { createAuthRateLimiters } from "./middlewares/rate-limit.js";
 import { noStore, originGuard, requireJsonContentType } from "./middlewares/security.js";
+import type { TeacherApprovalService } from "./modules/admin/teacher-approval.service.js";
 import type { AuthServices } from "./modules/auth/auth.routes.js";
 import { createApiV1Router } from "./modules/index.js";
 
 export interface AppOptions {
   /** Replaces the default authentication services (tests: clock, mail stand-in, fault injection). */
   auth?: AuthServices;
+  /** Replaces the admin teacher-approval service (tests: a clock). Defaults to one bound to `auth.sessions`. */
+  adminTeachers?: TeacherApprovalService;
 }
 
 export function createApp(options: AppOptions = {}): Express {
@@ -43,8 +46,10 @@ export function createApp(options: AppOptions = {}): Express {
   //   origin check → JSON content type (auth paths) → rate limit → body parsing → handler.
   // A request rejected by an earlier guard has no side effects.
   app.use(AUTH_MOUNT_PATH, noStore);
+  app.use(ADMIN_MOUNT_PATH, noStore);
   app.use(originGuard);
   app.use(AUTH_MOUNT_PATH, requireJsonContentType);
+  app.use(ADMIN_MOUNT_PATH, requireJsonContentType);
 
   // IP-level limits (§2.10). Mounted with `app.use` so they stay middleware (not routes): the
   // GET allow-list of §2.11.3 S-3 is about routes. Each limiter filters by method and exact path.
@@ -59,7 +64,7 @@ export function createApp(options: AppOptions = {}): Express {
 
   configureBodyParsers(app);
 
-  app.use("/api/v1", createApiV1Router(options.auth, { loginPerEmail: limits.loginPerEmail.middleware }));
+  app.use("/api/v1", createApiV1Router(options.auth, { loginPerEmail: limits.loginPerEmail.middleware }, options.adminTeachers));
 
   app.use(notFoundHandler);
   app.use(errorHandler);

@@ -2,6 +2,8 @@ import express, { type Express } from "express";
 
 /** Everything under this prefix handles credentials, so it accepts only tiny JSON bodies. */
 export const AUTH_MOUNT_PATH = "/api/v1/auth";
+/** The admin management API (Sprint 2): small JSON bodies too, and the same no-store / JSON-only guards. */
+export const ADMIN_MOUNT_PATH = "/api/v1/admin";
 export const AUTH_BODY_LIMIT = "16kb";
 export const DEFAULT_BODY_LIMIT = "1mb";
 
@@ -17,5 +19,6 @@ export const DEFAULT_BODY_LIMIT = "1mb";
  */
 export function configureBodyParsers(app: Express): void {
   app.use(AUTH_MOUNT_PATH, express.json({ limit: AUTH_BODY_LIMIT }));
+  app.use(ADMIN_MOUNT_PATH, express.json({ limit: AUTH_BODY_LIMIT }));
   app.use(express.json({ limit: DEFAULT_BODY_LIMIT }));
 }
