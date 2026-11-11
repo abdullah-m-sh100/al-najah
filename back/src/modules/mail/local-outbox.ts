@@ -40,29 +40,69 @@ interface StoredMessage extends OutboxEntry {
   text: string;
 }
 
-const SAFE_NAME = /^[0-9]{13}-[0-9a-f]{12}\.json$/;
+/**
+ * Message file names: `<13-digit milliseconds>-<6-digit sequence>-<12 hex>.json`.
+ * The sequence makes the order deterministic when several messages are written in the same millisecond (or when
+ * the clock steps back): within one process, every new name sorts after the previous one for that folder. The random
+ * part only keeps names unique. Files written before the sequence existed (`<ms>-<12 hex>.json`) are still listed and
+ * cleared, sorted before newer files of the same millisecond.
+ */
+const SAFE_NAME = /^([0-9]{13})-(?:([0-9]{6})-)?[0-9a-f]{12}\.json$/;
+const MAX_SEQUENCE = 999_999;
+
+/** The last name issued per folder in this process: its millisecond and sequence. */
+const issued = new Map<string, { ms: number; seq: number }>();
+
+/** The next (millisecond, sequence) pair for `dir`: never before the previous one, whatever the clock says. */
+function nextStamp(dir: string, now: number): { ms: number; seq: number } {
+  const last = issued.get(dir);
+  let next: { ms: number; seq: number };
+  if (!last || now > last.ms) next = { ms: now, seq: 0 };
+  else if (last.seq < MAX_SEQUENCE) next = { ms: last.ms, seq: last.seq + 1 };
+  else next = { ms: last.ms + 1, seq: 0 }; // a million messages in one millisecond: borrow the next millisecond
+  issued.set(dir, next);
+  return next;
+}
+
+/** Sort key of a file name: (milliseconds, sequence); the old format has sequence -1. */
+function sortKey(name: string): [number, number] {
+  const match = SAFE_NAME.exec(name);
+  return [Number(match?.[1] ?? 0), match?.[2] === undefined ? -1 : Number(match[2])];
+}
 
 function ensureDir(dir: string): void {
   if (!existsSync(dir)) mkdirSync(dir, { recursive: true, mode: 0o700 });
 }
 
+/** The outbox's own message files, oldest first. */
 function files(dir: string): string[] {
   if (!existsSync(dir)) return [];
-  return readdirSync(dir).filter((name) => SAFE_NAME.test(name)).sort();
+  return readdirSync(dir)
+    .filter((name) => SAFE_NAME.test(name))
+    .sort((a, b) => {
+      const [msA, seqA] = sortKey(a);
+      const [msB, seqB] = sortKey(b);
+      return msA - msB || seqA - seqB || (a < b ? -1 : a > b ? 1 : 0);
+    });
 }
 
 export class LocalOutboxMailService implements MailService {
-  constructor(private readonly dir: string = defaultOutboxDir()) {}
+  constructor(
+    private readonly dir: string = defaultOutboxDir(),
+    /** Injectable clock (tests write several messages in one millisecond). */
+    private readonly now: () => number = Date.now,
+  ) {}
 
   async sendVerificationEmail(message: VerificationEmail): Promise<void> {
     const rendered = renderVerificationMessage(message);
     ensureDir(this.dir);
-    const file = `${Date.now()}-${randomBytes(6).toString("hex")}.json`;
+    const stamp = nextStamp(resolve(this.dir), this.now());
+    const file = `${String(stamp.ms).padStart(13, "0")}-${String(stamp.seq).padStart(6, "0")}-${randomBytes(6).toString("hex")}.json`;
     const stored: StoredMessage = {
       file,
       to: message.to,
       subject: rendered.subject,
-      createdAt: new Date().toISOString(),
+      createdAt: new Date(stamp.ms).toISOString(),
       verificationUrl: message.verificationUrl,
       html: rendered.html,
       text: rendered.text,

@@ -75,7 +75,7 @@ describe("the local mail outbox (Phase 6): safe manual testing of verification e
 
     const files = readdirSync(dir);
     expect(files).toHaveLength(1);
-    expect(files[0]).toMatch(/^[0-9]{13}-[0-9a-f]{12}\.json$/);
+    expect(files[0]).toMatch(/^[0-9]{13}-[0-9]{6}-[0-9a-f]{12}\.json$/);
     const stored = JSON.parse(readFileSync(join(dir, files[0] as string), "utf8")) as Record<string, string>;
     expect(stored.to).toBe("ahmed@example.com");
     expect(stored.verificationUrl).toBe(LINK);
@@ -165,5 +165,83 @@ describe("the local mail outbox (Phase 6): safe manual testing of verification e
       expect(listing.status).toBe(0);
       expect(listing.stdout).not.toContain("token=");
     });
+  });
+});
+
+describe("local outbox ordering is deterministic (regression: same-millisecond messages, S2-UNIFIED-02)", () => {
+  const send = (service: LocalOutboxMailService, i: number) =>
+    service.sendVerificationEmail({ ...message, to: `user${i}@example.com`, verificationUrl: `http://localhost:3000/verify-email?token=t${i}` });
+  const expectNewestFirst = (dir: string, count: number) => {
+    const entries = listOutbox(dir);
+    expect(entries.map((e) => e.to)).toEqual(Array.from({ length: count }, (_v, k) => `user${count - 1 - k}@example.com`));
+  };
+
+  it("reproduces the original bug's condition — 34 messages in ONE millisecond — and lists them exactly newest first", async () => {
+    const dir = tempDir();
+    const frozen = 1_794_000_000_000;
+    const service = new LocalOutboxMailService(dir, () => frozen);
+    for (let i = 0; i < 34; i++) await send(service, i);
+    const entries = listOutbox(dir);
+    expect(entries).toHaveLength(30); // trimmed to the latest 30
+    expect(entries[0]?.to).toBe("user33@example.com");
+    expect(entries.at(-1)?.to).toBe("user4@example.com");
+    expect(entries.map((e) => e.to)).toEqual(Array.from({ length: 30 }, (_v, k) => `user${33 - k}@example.com`));
+    // every file shares the millisecond; the 6-digit sequence orders them; names are unique
+    const names = readdirSync(dir);
+    expect(new Set(names).size).toBe(names.length);
+    expect(names.every((n) => n.startsWith(`${frozen}-`))).toBe(true);
+  });
+
+  it("stress: the original test scenario run 40 times with the real clock never inverts the order (it failed 6/40 before)", async () => {
+    for (let run = 0; run < 40; run++) {
+      const dir = tempDir();
+      const service = new LocalOutboxMailService(dir);
+      for (let i = 0; i < 34; i++) await send(service, i);
+      const entries = listOutbox(dir);
+      expect(entries[0]?.to, `run ${run}`).toBe("user33@example.com");
+      expect(entries.at(-1)?.to, `run ${run}`).toBe("user4@example.com");
+    }
+  }, 60_000);
+
+  it("a clock that steps BACKWARDS cannot reorder messages: later writes still sort later", async () => {
+    const dir = tempDir();
+    let t = 1_794_000_000_500;
+    const service = new LocalOutboxMailService(dir, () => (t -= 7));
+    for (let i = 0; i < 10; i++) await send(service, i);
+    expectNewestFirst(dir, 10);
+  });
+
+  it("two service instances writing to the same folder in the same millisecond share one sequence", async () => {
+    const dir = tempDir();
+    const a = new LocalOutboxMailService(dir, () => 1_794_000_001_000);
+    const b = new LocalOutboxMailService(dir, () => 1_794_000_001_000);
+    for (let i = 0; i < 12; i++) await send(i % 2 ? b : a, i);
+    expectNewestFirst(dir, 12);
+  });
+
+  it("names are <13-digit ms>-<6-digit sequence>-<12 hex>.json and createdAt is the stamped millisecond", async () => {
+    const dir = tempDir();
+    const service = new LocalOutboxMailService(dir, () => 1_794_000_002_000);
+    await send(service, 0);
+    await send(service, 1);
+    const names = readdirSync(dir).sort();
+    expect(names[0]).toMatch(/^1794000002000-000000-[0-9a-f]{12}\.json$/);
+    expect(names[1]).toMatch(/^1794000002000-000001-[0-9a-f]{12}\.json$/);
+    expect(listOutbox(dir)[0]?.createdAt).toBe(new Date(1_794_000_002_000).toISOString());
+  });
+
+  it("files of the previous format are still listed (oldest first within their millisecond) and cleared; foreign files stay", async () => {
+    const dir = tempDir();
+    const { writeFileSync } = await import("node:fs");
+    const legacy = (ms: number, to: string) =>
+      writeFileSync(join(dir, `${ms}-abcdef012345.json`), JSON.stringify({ to, verificationUrl: LINK, subject: "s", createdAt: "x" }));
+    legacy(1_794_000_003_000, "legacy-same-ms@example.com");
+    legacy(1_794_000_002_999, "legacy-older@example.com");
+    writeFileSync(join(dir, "1794000003000-zzzz.json"), "{}"); // not ours: wrong pattern
+    const service = new LocalOutboxMailService(dir, () => 1_794_000_003_000);
+    await send(service, 0);
+    expect(listOutbox(dir).map((e) => e.to)).toEqual(["user0@example.com", "legacy-same-ms@example.com", "legacy-older@example.com"]);
+    expect(clearOutbox(dir)).toBe(3);
+    expect(readdirSync(dir)).toEqual(["1794000003000-zzzz.json"]);
   });
 });
