@@ -188,3 +188,14 @@ export type LoginInput = z.output<typeof loginSchema>;
 
 /** `POST /auth/logout` (§4.5): an empty object (the Frontend always sends `{}`). */
 export const logoutSchema = z.strictObject({});
+
+/**
+ * Input of the first-admin bootstrap command (T-11, §2.8). Never an HTTP body: it is used only by the operator-run CLI.
+ * The same field rules as teacher registration (name, email, password policy); no phone (optional for admins), and
+ * no `role`/`status` — the command fixes them. The cross-field rule (password ≠ email local part) runs in the service.
+ */
+export const adminBootstrapSchema = z.strictObject({ email: emailField, fullName, password });
+export type AdminBootstrapInput = z.output<typeof adminBootstrapSchema>;
+
+/** The non-secret part of the bootstrap input, validated before any password is asked for (dry run). */
+export const adminBootstrapIdentitySchema = z.strictObject({ email: emailField, fullName });
