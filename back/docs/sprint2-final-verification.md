@@ -4,14 +4,21 @@ _Branch `development`. Contracts: Sprint 1 Auth v0.4 (frozen) and Sprint 2 Teach
 
 ## 1. Closure decision
 
-**READY FOR LOCAL CLOSURE, PENDING OWNER DECISION** — not "closed", and **not production ready**.
+**CLOSED FOR LOCAL DEVELOPMENT** (2026-11-12). **Not production ready** and not authorized for deployment.
 
-Pending, both owner-side:
+All nine closure criteria are met:
 
-1. **M-05 — manual local notification check (BLOCKED).** The owner authorized one additional development teacher; the attempt did not reach the database because the development servers were not running (`:3000` / `:4000` refused connections; read-only checks: no new user, no pending registration, no new outbox message). Nothing was created or changed. The same flow passed in the isolated browser suites (§4). Steps to complete it are in §6.
-2. **Owner approval of the deferrals in §5** (OD-03, OD-05, OD-08, OD-09b, OD-15, production infrastructure), required by closure criterion 9.
+1. Mandatory functional criteria pass with test evidence (§5 A).
+2. No open critical security defect within local-development scope (§5 C).
+3. Backend suite passes (1307/1307).
+4. Frontend suite passes (98/98).
+5. Isolated integration suites pass (HTTP 14/14; Chromium 80/80 and 59/59).
+6. Contracts and implementation agree (TA-D-01 … TA-D-13; Sprint 1 v0.4 unchanged).
+7. The manual verification needed for closure is complete: **M-05 PASS** (§6).
+8. Production blockers are documented (§5 D, §7).
+9. The deferrals are **approved by the owner** (§9).
 
-Every other closure criterion is met: mandatory functional criteria pass with test evidence, no open critical defect within local-development scope, all automated suites pass, contracts and code agree, production blockers are documented.
+History of this decision: the first pass of S2-UNIFIED-08 recorded "READY FOR LOCAL CLOSURE, PENDING OWNER DECISION" (`82f3e26`) because M-05 was blocked (development servers not running) and the deferrals were not yet approved. Both were resolved the same day (§6, §9).
 
 ## 2. Deliverables and checkpoints
 
@@ -83,7 +90,7 @@ Isolation: every browser run used its own API process on `:4100` (a copy of the 
 | M-02 | Real admin logs in; admin area works | owner report + read-only checks | PASS |
 | M-03 | Real teacher approved through the UI, with explicit consent | S2-UNIFIED-05; read-only: `approved`, decided by the admin | PASS |
 | M-04 | Real teacher reaches `/teacher` after approval | owner report + read-only (login after decision) | PASS |
-| M-05 | Real local notification: new dev teacher → approval → one approval notice in `back/.local-mail` | authorized; not reached (servers down) | **BLOCKED** |
+| M-05 | Real local notification: new dev teacher → approval → one approval notice in `back/.local-mail` | §6: one new teacher registered and approved by the owner; read-only checks: `approved`, decided by the existing admin, one profile, logged in after the decision; exactly one `teacher_decision:approved` notice, to that teacher, Arabic subject, RTL, plain text, login link only, no secret; original admin and teacher unchanged | **PASS** (approval confirmed by the owner after the fact) |
 | M-06 | Real rejection on the owner's teacher | deliberately not done (rejection is tested on `alnajah_test`) | NOT APPLICABLE |
 
 ### C. Security (local scope)
@@ -114,14 +121,19 @@ Isolation: every browser run used its own API process on `:4100` (a copy of the 
 | P-06 | Production MongoDB (replica set, auth, backups, indexes) | BLOCKED |
 | P-07 | Durable notification delivery (transactional outbox) | NOT TESTED (deferred) |
 
-## 6. Completing M-05 (owner)
+## 6. M-05 — real local notification (owner-performed, verified read-only)
 
-1. Start the development servers: `npm run dev` in `back/` (with `MAIL_LOCAL_OUTBOX=true`, as now) and in `front/`.
-2. Register a teacher with a second address you control at `http://localhost:3000/register/teacher`; read the link with `npm run mail:outbox -- --to <address>` in `back/` (do not share it); complete the form.
-3. Report back; a read-only check confirms one new `pending_approval` teacher. Then a **separate** approval authorization for that teacher only.
-4. Approve it once in the admin UI; a read-only check confirms `approved`, one `teacher_decision:approved` entry for that address in `npm run mail:outbox`, and access to `/teacher`.
+| Step | Result |
+| --- | --- |
+| Authorization to create one additional development teacher | Given by the owner (gate 1). A first attempt did not reach the server: the development servers were not running; nothing was created |
+| Registration (owner, UI, with a second address the owner controls) | One new `teacher`, email verified, one profile, `schemaVersion` 1; the verification link was read by the owner locally (never shared) |
+| Approval | Performed by the owner in the admin UI **before** the separate approval gate was asked; the owner then **explicitly confirmed** that this approval of this test account was intentional. Claude sent no request and changed nothing |
+| Database (read-only) | `approved`, `statusReason` null, `statusChangedBy` = the existing admin, the teacher logged in after the decision |
+| Outbox (read-only, counts and properties only) | Exactly **one** `teacher_decision:approved` notice, the only decision notice in the outbox, addressed to that teacher, written after the decision; subject "تم اعتماد حسابك في منصة النجاح"; HTML `lang="ar" dir="rtl"`; plain text; greeting by name; a single link to `/login`; no token, verification link, password or session data |
+| Existing accounts | The original admin and teacher unchanged: their fingerprint (roles, statuses, reasons, decision dates/actors, emails, password hashes) is still `2ad7ee9ed73507e0` |
+| Outbox retention | 3 messages of 30; nothing of the owner's was removed |
 
-The outbox holds 1 message (cap 30): the two new messages delete nothing.
+Development database now: 1 admin and 2 teachers, all `approved` (the second teacher is the owner's test account).
 
 ## 7. Open decisions
 
@@ -137,3 +149,7 @@ The outbox holds 1 message (cap 30): the two new messages delete nothing.
 ## 8. Handoff to Sprint 3
 
 Reusable as is: `requireAuth → requireRole → requireApproved`, the opaque session model, the strict Zod + Arabic catalogue pattern, the per-user rate-limiter key, the `MailService` interface (add a method per notice), the isolated E2E pattern (API copy with a temporary outbox on `:4100`, Next on `:3100`, `alnajah_test`). Teacher features must use `requireRole("teacher") + requireApproved`. Student registration (`pending_verification` → `approved`, Sprint 1 §2.2) and group membership are Sprint 3 scope; no Sprint 3 code exists.
+
+## 9. Owner decisions recorded at closure (2026-11-12)
+
+The owner approved deferring, from local-development closure: **OD-03** (production email provider), **OD-05** (distributed rate limiting), **OD-08** (re-opening rejected requests, suspension/reactivation, decision history), **OD-09b** (admin MFA, account recovery, forced password change), **OD-15** (production security headers), and **production infrastructure** (HTTPS, secure cookies, database). They remain documented and must be addressed before production where applicable. **This approval does not authorize production deployment.**
