@@ -1,5 +1,6 @@
 import { Types } from "mongoose";
 
+import { env } from "../../config/env.js";
 import { AppError } from "../../utils/app-error.js";
 import { logger } from "../../utils/logger.js";
 import { SCHEMA_VERSION, type AccountStatus } from "../auth/auth.constants.js";
@@ -7,6 +8,7 @@ import { systemClock, type Clock } from "../auth/clock.js";
 import { TeacherProfile } from "../auth/models/teacher-profile.model.js";
 import { User } from "../auth/models/user.model.js";
 import type { SessionService } from "../auth/session.service.js";
+import { buildLoginUrl, createMailService, type MailService } from "../mail/mail.service.js";
 import {
   toAdminTeacherDetails,
   toAdminTeacherSummary,
@@ -35,6 +37,13 @@ import type { ListTeachersQuery } from "./admin-teachers.schemas.js";
  * different collection and is NOT atomic with the decision; if it fails, the decision stands and the failure is logged,
  * because `requireAuth` checks the stored status on every request and revokes a rejected user's session itself.
  *
+ * NOTIFICATION (TA-D-08 / TA-D-13). Only the request whose conditional update matched — the one decision that was
+ * committed — notifies the teacher, AFTER the update, with the recipient, name and reason taken from the persisted
+ * record (never from the request). A conflict, a validation error, a rate-limited or unauthorised request and a failed
+ * update never reach this point, so they send nothing. A failed notification is logged by ids and swallowed: the
+ * decision is not undone, not retried, and the response is the normal success. There is no durable queue: a crash
+ * between the update and the send loses that notification (documented; a transactional outbox is future work).
+ *
  * Only Sprint 1 documents (`schemaVersion: 1`) are read or changed; legacy documents are invisible (Sprint 1 §6.5).
  */
 
@@ -55,10 +64,15 @@ export interface TeacherApprovalService {
 export interface TeacherApprovalServiceOptions {
   sessions: SessionService;
   now?: Clock;
+  /** Defaults to the environment's mail service (local outbox in development when enabled; unconfigured in production). */
+  mail?: MailService;
+  /** Public login page linked from the approval email. Defaults to `{FRONTEND_URL}/login`. */
+  loginUrl?: string;
 }
 
 /** Fields the admin API reads from `users`. Secrets are `select: false` on the model and are never requested. */
 const USER_FIELDS = "fullName email phone status statusReason statusChangedAt emailVerifiedAt createdAt lastLoginAt";
+type DecidedTeacher = { _id: Types.ObjectId; fullName: string; email: string; status: AccountStatus; statusReason?: string | null };
 const PROFILE_FIELDS = "userId subjects gradeLevels yearsOfExperience bio";
 
 /** Every query of this module is limited to Sprint 1 teacher documents. */
@@ -77,6 +91,25 @@ type LeanProfile = AdminTeacherProfileSource & { userId: Types.ObjectId };
 
 export function createTeacherApprovalService(options: TeacherApprovalServiceOptions): TeacherApprovalService {
   const now = options.now ?? systemClock;
+  const mail = options.mail ?? createMailService(env.NODE_ENV, { localOutbox: env.MAIL_LOCAL_OUTBOX });
+  const loginUrl = options.loginUrl ?? buildLoginUrl(env.FRONTEND_URL);
+
+  /** Best effort, after the commit. Never throws; logs ids, the decision and the error class only. */
+  async function notify(teacher: DecidedTeacher, decision: TeacherDecision): Promise<void> {
+    try {
+      await mail.sendTeacherDecisionEmail({
+        to: teacher.email,
+        fullName: teacher.fullName,
+        decision,
+        reason: decision === "rejected" ? (teacher.statusReason ?? null) : null,
+        loginUrl,
+      });
+    } catch (error) {
+      logger.error(
+        `admin.teachers.notification_failed teacherId=${teacher._id.toString()} decision=${decision} error=${error instanceof Error ? error.name : "unknown"}`,
+      );
+    }
+  }
 
   async function findTeacher(teacherId: string): Promise<LeanUser | null> {
     return User.findOne({ _id: new Types.ObjectId(teacherId), ...TEACHERS }).select(USER_FIELDS).lean<LeanUser>();
@@ -131,6 +164,9 @@ export function createTeacherApprovalService(options: TeacherApprovalServiceOpti
         );
       }
     }
+
+    // 4. Notify the teacher about the decision that was actually stored (the persisted status decides which email).
+    if (updated.status === "approved" || updated.status === "rejected") await notify(updated as DecidedTeacher, updated.status);
 
     return toAdminTeacherDetails(updated, profile);
   }

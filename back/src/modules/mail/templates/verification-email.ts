@@ -18,8 +18,8 @@
 
 export const PLATFORM_NAME = "منصة النجاح";
 
-/** Approved brand colours (design tokens). */
-const COLORS = {
+/** Approved brand colours (design tokens). Shared by every platform email. */
+export const COLORS = {
   primary: "#1E3A8A",
   blue: "#3B82F6",
   teal: "#14B8A6",
@@ -30,7 +30,7 @@ const COLORS = {
   border: "#E5E7EB",
 } as const;
 
-const FONT_STACK = "Cairo, Tahoma, 'Segoe UI', Arial, sans-serif";
+export const FONT_STACK = "Cairo, Tahoma, 'Segoe UI', Arial, sans-serif";
 
 export interface VerificationEmailInput {
   /** The recipient's name. Escaped; control characters are removed; never placed in the subject. */
@@ -51,9 +51,9 @@ export interface RenderedEmail {
 export const VERIFICATION_SUBJECT = `تأكيد بريدك الإلكتروني لإكمال التسجيل في ${PLATFORM_NAME}`;
 
 /** Left-to-right isolate marks: keep a URL intact inside right-to-left text. */
-const LTR_OPEN = "⁦";
-const LTR_CLOSE = "⁩";
-const RLM = "‏";
+export const LTR_OPEN = "⁦";
+export const LTR_CLOSE = "⁩";
+export const RLM = "‏";
 
 const HTML_ESCAPES: Readonly<Record<string, string>> = {
   "&": "&amp;",

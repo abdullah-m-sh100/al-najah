@@ -524,6 +524,7 @@ describe.skipIf(!reachable)("email-first registration: request, check and resend
           await gate;
           sent.push(message);
         },
+        async sendTeacherDecisionEmail() {},
       };
       const slowHarness = await createHarness({ now: h.clock.now, mail: slow });
       const res = await slowHarness.post(RESEND, { email: EMAIL });

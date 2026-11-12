@@ -4,6 +4,7 @@ _Contract: Sprint 1 Auth Contract v0.4 (not edited) · branch `development`_
 
 | Pass | Summary |
 | --- | --- |
+| **S2-UNIFIED-07 (2026-11-12)** | **Teacher decision notifications** (`sprint2-teacher-notifications.md`, contract TA-D-13): Arabic RTL approval and rejection emails through the existing `MailService`, sent only after the committed decision from the persisted record, failures logged and never undoing the decision; local outbox extended (kind, legacy files, links only for verification). Production: no provider (OD-03, blocker). Backend **1307/1307**, Frontend **98/98**, Chromium E2E **80/80** (temporary outbox), HTTP smoke 14/14. `alnajah_dev` unchanged. |
 | **S2-UNIFIED-06 (2026-11-12)** | **Admin security controls** (`sprint2-admin-security.md`, contract TA-D-12): per-admin rate limits on the admin API (reads 120/min, decisions 10/min, after the auth chain, `429` + `Retry-After`); last-admin invariant audited and locked by tests (no operation can remove or demote an admin); password policy and MFA decisions documented and deferred; frontend Arabic 429 message, no automatic retry. Backend **1281/1281**, Frontend **95/95**, Chromium E2E **73/73**, HTTP smoke 14/14. `alnajah_dev` read only, decision fingerprint unchanged. |
 | **S2-UNIFIED-05 (2026-11-12)** | **Real approval verified on local development** (§12): the owner approved the real pending teacher in the admin UI with explicit consent; read-only checks show it `approved`, decided by the existing admin, and the teacher reaches `/teacher`. API/UI field consistency confirmed (`emailVerified` boolean vs never-returned `emailVerification`). Two accessibility defects fixed. Backend **1264/1264**, Frontend **92/92**, isolated Chromium E2E **71/71**, HTTP smoke 14/14. Frontend committed locally (`feat(admin): implement teacher management interface`). Sprint 2 not closed (notifications, OD-09b). |
 | **S2-UNIFIED-04 (2026-11-11)** | Test-isolation fix committed as `54141d7`, teacher-approval backend as `2956f5a` (§11.1). **Admin teacher-management UI** (`/admin/teachers`, `/admin/teachers/details?id=`; `sprint2-frontend-teacher-management.md`). Backend **1264/1264** with the unchanged local `.env`; Frontend **92/92**; typecheck/lint/build ✅; real Chromium E2E **69/69** on an isolated stack (`alnajah_test`); HTTP smoke 14/14. `alnajah_dev` decision fingerprint unchanged; the real teacher was not decided. Frontend not committed. |
@@ -307,3 +308,19 @@ Full decisions and evidence: `sprint2-admin-security.md`.
 **Correction.** The full-suite run exposed that a sentence added to §12.3 in `fda2c26` placed an Arabic question mark directly after a database name, which the R-DB6 identifier scan (`db-safety.test.ts`) rejects; that test had not been re-run after the documentation was written. Fixed here (the name is now code-formatted and separated).
 
 **Database safety.** `alnajah_dev` read only throughout; the decision fingerprint (roles, statuses, reasons, decision dates and actors, emails, password hashes) was `2ad7ee9ed73507e0` before and after: 1 admin `approved`, 1 teacher `approved`. No user, session, password or index was changed.
+
+## 14. S2-UNIFIED-07 — teacher decision notifications
+
+Full description and evidence: `sprint2-teacher-notifications.md`.
+
+| Item | State |
+| --- | --- |
+| Approval and rejection emails (Arabic, RTL, identity, escaped, no secrets) | IMPLEMENTED · TESTED |
+| Sent only after the committed decision, from the persisted record; none on 400/401/403/404/409/429/failed update; one per committed decision under races | IMPLEMENTED · TESTED |
+| Failure: decision kept, `200`, safe log, no retry, no delivery claim | IMPLEMENTED · TESTED |
+| Local outbox: both kinds, legacy files, ordering, 30-message cap; `--latest` prints verification links only | IMPLEMENTED · TESTED |
+| Admin dialogs: honest local-outbox note, no delivery claim | IMPLEMENTED · TESTED |
+| Real delivery (OD-03) | PRODUCTION BLOCKER |
+| Durable delivery (transactional outbox) | DEFERRED — a crash between update and send loses the notice |
+
+**Database and outbox safety.** `alnajah_dev` read only; decision fingerprint `2ad7ee9ed73507e0` before and after. The browser run used a copy of the compiled API whose outbox is a temporary folder; the owner's `back/.local-mail` held the same single file before and after. No notification was sent for the real (already approved) teacher.

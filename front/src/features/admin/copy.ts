@@ -115,7 +115,6 @@ export const ADMIN_COPY = {
     reasonLabel: "سبب الرفض (اختياري)",
     reasonHint: "سيتمكن المعلم من رؤية سبب الرفض.",
     counter: (n: number, max: number) => `${n} من ${max} حرفًا`,
-    noEmail: "لن يُرسل بريد إلكتروني إلى المعلم حاليًا؛ سيظهر له القرار عند محاولة تسجيل الدخول.",
     confirm: "تأكيد الرفض",
     submitting: "جارٍ الرفض…",
     success: "تم رفض طلب المعلم",
@@ -123,6 +122,14 @@ export const ADMIN_COPY = {
 
   dialog: {
     cancel: "إلغاء",
+  },
+
+  /**
+   * What happens to the teacher's notification (S2-UNIFIED-07). Deliberately makes no delivery claim: in development
+   * the message is stored in the local outbox, and no production mail provider exists yet (OD-03).
+   */
+  notification: {
+    note: "بعد حفظ القرار تُنشأ رسالة إشعار للمعلم. يُحفظ إشعار المعلم في صندوق البريد المحلي أثناء التطوير، ولا يُرسل إلى بريده الإلكتروني الحقيقي. تعذّر الإشعار لا يغيّر القرار.",
   },
 
   common: {

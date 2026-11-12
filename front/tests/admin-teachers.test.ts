@@ -229,6 +229,29 @@ describe("(30) Arabic only", () => {
   });
 });
 
+describe("(S2-UNIFIED-07) decision notifications — what the admin is told", () => {
+  it("both dialogs share one honest note: local outbox in development, no real delivery, a failure does not change the decision", () => {
+    const note = ADMIN_COPY.notification.note;
+    assert.match(note, /صندوق البريد المحلي/);
+    assert.match(note, /لا يُرسل إلى بريده الإلكتروني الحقيقي/);
+    assert.match(note, /تعذّر الإشعار لا يغيّر القرار/);
+    assert.match(note, ARABIC);
+    assert.doesNotMatch(note, LATIN_WORD);
+  });
+
+  it("no text claims an email was delivered, and the old 'no email' text is gone", () => {
+    const everything = JSON.stringify(ADMIN_COPY);
+    assert.doesNotMatch(everything, /تم إرسال البريد|وصل البريد|أُرسل إشعار|تم إرسال إشعار/);
+    assert.doesNotMatch(everything, /لن يُرسل بريد إلكتروني إلى المعلم حاليًا/);
+    assert.equal("noEmail" in ADMIN_COPY.reject, false);
+  });
+
+  it("the success messages are unchanged", () => {
+    assert.equal(ADMIN_COPY.approve.success, "تم اعتماد المعلم بنجاح");
+    assert.equal(ADMIN_COPY.reject.success, "تم رفض طلب المعلم");
+  });
+});
+
 describe("(S2-UNIFIED-06) admin rate limit — 429 RATE_LIMITED", () => {
   it("is its own failure kind: a load offers a manual retry, a decision is never reloaded or retried automatically", () => {
     assert.equal(classifyFailure({ code: "RATE_LIMITED" }), "rate_limited");

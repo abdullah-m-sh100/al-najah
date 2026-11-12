@@ -1,6 +1,7 @@
 import type { Env } from "../../config/env.js";
 import { logger } from "../../utils/logger.js";
 import { LocalOutboxMailService } from "./local-outbox.js";
+import { renderTeacherDecisionEmail, type TeacherDecisionKind } from "./templates/teacher-decision-email.js";
 import { renderVerificationEmail, type RenderedEmail } from "./templates/verification-email.js";
 
 /**
@@ -27,6 +28,34 @@ export function renderVerificationMessage(message: VerificationEmail): RenderedE
   });
 }
 
+/**
+ * A teacher-decision notification (S2-UNIFIED-07, TA-D-08 / TA-D-13). Built by the teacher-approval service from the
+ * PERSISTED teacher record after the decision was committed — never from request input.
+ */
+export interface TeacherDecisionEmail {
+  to: string;
+  fullName: string;
+  decision: TeacherDecisionKind;
+  /** Rejection reason as stored (`statusReason`); `null` = none. Ignored for approvals. */
+  reason: string | null;
+  /** `{FRONTEND_URL}/login`: a public page, no secret. */
+  loginUrl: string;
+}
+
+export function renderTeacherDecisionMessage(message: TeacherDecisionEmail): RenderedEmail {
+  return renderTeacherDecisionEmail({
+    decision: message.decision,
+    fullName: message.fullName,
+    reason: message.decision === "rejected" ? message.reason : null,
+    loginUrl: message.loginUrl,
+  });
+}
+
+/** `{FRONTEND_URL}/login`. */
+export function buildLoginUrl(frontendUrl: string): string {
+  return new URL("/login", frontendUrl).toString();
+}
+
 /** `a***@example.com`: enough to recognise the recipient in a development log, not a usable address. */
 export function maskEmail(address: string): string {
   const at = address.lastIndexOf("@");
@@ -37,6 +66,11 @@ export function maskEmail(address: string): string {
 export interface MailService {
   /** Rejects when the email could not be handed over. Callers treat that as best effort (§4.1). */
   sendVerificationEmail(message: VerificationEmail): Promise<void>;
+  /**
+   * Rejects when the notification could not be handed over. The caller (teacher approval) has ALREADY committed the
+   * decision and only logs the failure: a notification never undoes or retries a decision.
+   */
+  sendTeacherDecisionEmail(message: TeacherDecisionEmail): Promise<void>;
 }
 
 export class MailNotConfiguredError extends Error {
@@ -64,6 +98,12 @@ export class DevelopmentMailService implements MailService {
     renderVerificationMessage(message);
     logger.info(`[dev mail] verification email accepted for ${maskEmail(message.to)} (nothing is sent; the link is not printed)`);
   }
+
+  async sendTeacherDecisionEmail(message: TeacherDecisionEmail): Promise<void> {
+    renderTeacherDecisionMessage(message);
+    // Nothing of the content (and never the reason) is printed.
+    logger.info(`[dev mail] teacher ${message.decision} notification accepted for ${maskEmail(message.to)} (nothing is sent)`);
+  }
 }
 
 /** Tests: keeps messages in memory, prints nothing. */
@@ -73,6 +113,11 @@ export class InMemoryMailService implements MailService {
   readonly rendered: RenderedEmail[] = [];
   /** Set to make the next sends fail (simulates a provider outage). */
   failWith: Error | null = null;
+  /** Teacher-decision notifications, in order, with their rendered message. */
+  readonly decisions: TeacherDecisionEmail[] = [];
+  readonly renderedDecisions: RenderedEmail[] = [];
+  /** Set to make the next decision notifications fail (a provider outage after the decision was committed). */
+  failDecisionsWith: Error | null = null;
 
   async sendVerificationEmail(message: VerificationEmail): Promise<void> {
     if (this.failWith) throw this.failWith;
@@ -81,10 +126,20 @@ export class InMemoryMailService implements MailService {
     this.rendered.push(rendered);
   }
 
+  async sendTeacherDecisionEmail(message: TeacherDecisionEmail): Promise<void> {
+    if (this.failDecisionsWith) throw this.failDecisionsWith;
+    const rendered = renderTeacherDecisionMessage(message);
+    this.decisions.push(message);
+    this.renderedDecisions.push(rendered);
+  }
+
   clear(): void {
     this.outbox.length = 0;
     this.rendered.length = 0;
     this.failWith = null;
+    this.decisions.length = 0;
+    this.renderedDecisions.length = 0;
+    this.failDecisionsWith = null;
   }
 }
 
@@ -95,6 +150,11 @@ export class InMemoryMailService implements MailService {
  */
 export class UnconfiguredMailService implements MailService {
   async sendVerificationEmail(): Promise<never> {
+    throw new MailNotConfiguredError();
+  }
+
+  /** No provider (OD-03): the decision stands, the notification is reported as not sent (logged by the caller). */
+  async sendTeacherDecisionEmail(): Promise<never> {
     throw new MailNotConfiguredError();
   }
 }

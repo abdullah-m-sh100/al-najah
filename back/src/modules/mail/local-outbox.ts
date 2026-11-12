@@ -4,8 +4,9 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { logger } from "../../utils/logger.js";
-import type { MailService, VerificationEmail } from "./mail.service.js";
-import { maskEmail, renderVerificationMessage } from "./mail.service.js";
+import type { MailService, TeacherDecisionEmail, VerificationEmail } from "./mail.service.js";
+import { maskEmail, renderTeacherDecisionMessage, renderVerificationMessage } from "./mail.service.js";
+import type { RenderedEmail } from "./templates/verification-email.js";
 
 /**
  * LOCAL-ONLY outbox for trying the verification flow by hand (contract v0.4, Phase 6).
@@ -27,15 +28,30 @@ const MAX_MESSAGES = 30;
 /** `back/.local-mail`, wherever this file runs from (`src/modules/mail` or `dist/modules/mail`). */
 export const defaultOutboxDir = (): string => resolve(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", ".local-mail");
 
+/** `verification`: the sign-up link (secret token). `teacher_decision`: an approval/rejection notice (no secret). */
+export type OutboxKind = "verification" | "teacher_decision";
+
 export interface OutboxEntry {
   file: string;
+  kind: OutboxKind;
   to: string;
   subject: string;
   createdAt: string;
-  verificationUrl: string;
+  /** Verification messages only; `null` for decision notifications. */
+  verificationUrl: string | null;
+  /** Decision notifications only. */
+  decision?: "approved" | "rejected";
 }
 
-interface StoredMessage extends OutboxEntry {
+interface StoredMessage {
+  file: string;
+  /** Absent in files written before S2-UNIFIED-07: those are verification messages. */
+  kind?: OutboxKind;
+  to: string;
+  subject: string;
+  createdAt: string;
+  verificationUrl?: string;
+  decision?: "approved" | "rejected";
   html: string;
   text: string;
 }
@@ -95,15 +111,29 @@ export class LocalOutboxMailService implements MailService {
 
   async sendVerificationEmail(message: VerificationEmail): Promise<void> {
     const rendered = renderVerificationMessage(message);
+    this.save(message.to, rendered, { kind: "verification", verificationUrl: message.verificationUrl });
+    // The link is NOT logged. The recipient is masked, so the log line is useless to anyone but its owner.
+    logger.info(`[dev mail] verification email for ${maskEmail(message.to)} saved to the local outbox (run: npm run mail:outbox)`);
+  }
+
+  async sendTeacherDecisionEmail(message: TeacherDecisionEmail): Promise<void> {
+    const rendered = renderTeacherDecisionMessage(message);
+    this.save(message.to, rendered, { kind: "teacher_decision", decision: message.decision });
+    // Neither the content nor the reason is logged.
+    logger.info(`[dev mail] teacher ${message.decision} notification for ${maskEmail(message.to)} saved to the local outbox (run: npm run mail:outbox)`);
+  }
+
+  /** Same file format, naming, ordering, permissions and 30-message cap for every kind of message. */
+  private save(to: string, rendered: RenderedEmail, extra: Pick<StoredMessage, "kind" | "verificationUrl" | "decision">): void {
     ensureDir(this.dir);
     const stamp = nextStamp(resolve(this.dir), this.now());
     const file = `${String(stamp.ms).padStart(13, "0")}-${String(stamp.seq).padStart(6, "0")}-${randomBytes(6).toString("hex")}.json`;
     const stored: StoredMessage = {
       file,
-      to: message.to,
+      ...extra,
+      to,
       subject: rendered.subject,
       createdAt: new Date(stamp.ms).toISOString(),
-      verificationUrl: message.verificationUrl,
       html: rendered.html,
       text: rendered.text,
     };
@@ -115,9 +145,6 @@ export class LocalOutboxMailService implements MailService {
       // Not every platform supports POSIX modes; the folder is git-ignored and local either way.
     }
     for (const old of files(this.dir).slice(0, -MAX_MESSAGES)) rmSync(join(this.dir, old), { force: true });
-
-    // The link is NOT logged. The recipient is masked, so the log line is useless to anyone but its owner.
-    logger.info(`[dev mail] verification email for ${maskEmail(message.to)} saved to the local outbox (run: npm run mail:outbox)`);
   }
 }
 
@@ -127,20 +154,31 @@ export function listOutbox(dir: string = defaultOutboxDir()): OutboxEntry[] {
   for (const name of files(dir).reverse()) {
     try {
       const parsed = JSON.parse(readFileSync(join(dir, name), "utf8")) as Partial<StoredMessage>;
-      if (typeof parsed.to === "string" && typeof parsed.verificationUrl === "string") {
-        entries.push({
-          file: name,
-          to: parsed.to,
-          subject: String(parsed.subject ?? ""),
-          createdAt: String(parsed.createdAt ?? ""),
-          verificationUrl: parsed.verificationUrl,
-        });
+      if (typeof parsed.to !== "string") continue;
+      const common = { file: name, to: parsed.to, subject: String(parsed.subject ?? ""), createdAt: String(parsed.createdAt ?? "") };
+      if (parsed.kind === "teacher_decision") {
+        if (parsed.decision === "approved" || parsed.decision === "rejected") {
+          entries.push({ ...common, kind: "teacher_decision", verificationUrl: null, decision: parsed.decision });
+        }
+      } else if ((parsed.kind === undefined || parsed.kind === "verification") && typeof parsed.verificationUrl === "string") {
+        // Files without `kind` were written before S2-UNIFIED-07: verification messages.
+        entries.push({ ...common, kind: "verification", verificationUrl: parsed.verificationUrl });
       }
     } catch {
       // skip
     }
   }
   return entries;
+}
+
+/**
+ * The newest VERIFICATION link (optionally for one address) for `npm run mail:outbox -- --latest / --to`.
+ * Decision notices carry no link and are never returned.
+ */
+export function latestVerificationLink(entries: readonly OutboxEntry[], to?: string): string | null {
+  const wanted = to?.trim().toLowerCase();
+  const match = entries.find((entry) => entry.kind === "verification" && entry.verificationUrl !== null && (wanted === undefined || entry.to.toLowerCase() === wanted));
+  return match?.verificationUrl ?? null;
 }
 
 /** Removes only the outbox's own message files. Returns how many. */

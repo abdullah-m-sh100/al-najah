@@ -224,7 +224,9 @@ export function TeacherDetailsView() {
             error={dialogError}
             onConfirm={() => void decide()}
             onCancel={closeDialog}
-          />
+          >
+            <p className="text-sm text-muted">{ADMIN_COPY.notification.note}</p>
+          </ConfirmDialog>
           <ConfirmDialog
             open={dialog === "reject"}
             title={ADMIN_COPY.reject.title}
@@ -253,7 +255,7 @@ export function TeacherDetailsView() {
               }}
               rows={4}
             />
-            <p className="text-sm text-muted">{ADMIN_COPY.reject.noEmail}</p>
+            <p className="text-sm text-muted">{ADMIN_COPY.notification.note}</p>
           </ConfirmDialog>
         </>
       )}

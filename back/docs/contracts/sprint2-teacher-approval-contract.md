@@ -214,9 +214,9 @@ The existing `users` fields record the **latest** decision — no schema change,
 
 Plus one log line per decision: `admin.teachers.<approved|rejected> teacherId=… adminId=…`. A full history of decisions is not kept (a later decision would overwrite these fields); that would need an audit collection and a separate decision.
 
-## 11. Notifications (TA-D-08)
+## 11. Notifications (TA-D-08; implemented by TA-D-13)
 
-**Not implemented in this task.** The mail service today sends verification emails only, and there is no production provider (G-B). The rule for when they are added:
+**Implemented in S2-UNIFIED-07 (TA-D-13)** — see `docs/sprint2-teacher-notifications.md`. The rule below is unchanged and is what the code does; real delivery still needs a provider (OD-03). Original text: The mail service today sends verification emails only, and there is no production provider (G-B). The rule for when they are added:
 
 1. A notification is sent **after** the decision is committed, never before and never inside it.
 2. A notification failure **never rolls back** an admin decision (the decision is the source of truth; the teacher sees it at the next request or login). It is logged and may be retried.
@@ -246,6 +246,7 @@ Plus one log line per decision: `admin.teachers.<approved|rejected> teacherId=�
 | TA-D-09 | Non-teacher, legacy and unknown ids are all `404 NOT_FOUND` |
 | TA-D-10 | Missing profile → `409 TEACHER_PROFILE_MISSING`, nothing written |
 | TA-D-11 | Rejection revokes sessions after the decision (not atomic); `requireAuth` is the guarantee |
+| TA-D-13 | (S2-UNIFIED-07) Decision notices through the existing `MailService` (`sendTeacherDecisionEmail`): only the committed decision notifies, after the update, from the persisted record; failures are logged by ids and never undo, retry or fail the decision; development stores them in the local outbox, production reports them as not sent (no provider, OD-03). No change to the request or response contract |
 | TA-D-12 | (S2-UNIFIED-06) Per-admin rate limits, mounted after the auth chain and keyed by the validated admin id: reads (GET/HEAD) 120 per minute, decisions (POST approve/reject) 10 per minute, separate budgets; `429 RATE_LIMITED` + `Retry-After`. In memory, per process (OD-05: a shared store is required for multi-instance production). Details: `docs/sprint2-admin-security.md` |
 
 ## 14. Open points
