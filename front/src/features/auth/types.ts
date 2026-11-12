@@ -144,6 +144,9 @@ export const API_ERROR_CODES = [
   "PAYLOAD_TOO_LARGE",
   "UNSUPPORTED_MEDIA_TYPE",
   "RATE_LIMITED",
+  // Sprint 2 teacher-approval contract §5 (admin decisions).
+  "TEACHER_STATUS_CONFLICT",
+  "TEACHER_PROFILE_MISSING",
   "INTERNAL_SERVER_ERROR",
   "NETWORK_ERROR", // client-side only: fetch rejected / no response
 ] as const;
@@ -165,13 +168,17 @@ export interface RateLimitedDetails {
 export interface NotApprovedDetails {
   status: AccountStatus;
 }
+/** `details` of `409 TEACHER_STATUS_CONFLICT`: the teacher's status as it is now (Sprint 2 contract §5). */
+export interface TeacherStatusConflictDetails {
+  status: AccountStatus;
+}
 
 /** What the API client throws. */
 export interface ApiError {
   status: number; // HTTP status, 0 for NETWORK_ERROR
   code: ApiErrorCode;
   message: string;
-  details?: ApiFieldIssue[] | AccountBlockedDetails | RateLimitedDetails | NotApprovedDetails;
+  details?: ApiFieldIssue[] | AccountBlockedDetails | RateLimitedDetails | NotApprovedDetails | TeacherStatusConflictDetails;
 }
 
 /** Authentication state held by the (later) AuthProvider — contract §7.3. */

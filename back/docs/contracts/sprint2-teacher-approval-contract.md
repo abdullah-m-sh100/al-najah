@@ -57,7 +57,7 @@ Request rules inherited from Sprint 1 and enforced on `/api/v1/admin` exactly as
 - Every POST needs `Content-Type: application/json` (`415 UNSUPPORTED_MEDIA_TYPE` otherwise), body ≤ 16 kB (`413 PAYLOAD_TOO_LARGE`).
 - Every response carries `Cache-Control: no-store`.
 - State changes are POST only. A GET on an action path is `404 NOT_FOUND` (S-4).
-- **TA-D-07 — extension of Sprint 1 §2.11.3 S-3 (GET allow-list).** The allow-list grows by exactly the two read-only routes `GET /admin/teachers` and `GET /admin/teachers/:id` (signatures `2:/teachers`, `2:/teachers/:id`). They write nothing (S-1); a session renewal on them is the same caller-own-session renewal as any authenticated request. The AC-CSRF-09 test lists them.
+- **TA-D-07 — extension of Sprint 1 §2.11.3 S-3 (GET allow-list).** The allow-list grows by exactly the two read-only routes `GET /admin/teachers` and `GET /admin/teachers/:id` (signatures `2:/teachers`, `2:/teachers/:id`). They write nothing (S-1); a session renewal on them is the same caller-own-session renewal as any authenticated request (S-2); there is no method override and every action path answers `404` to GET (S-4). The AC-CSRF-09 test lists them. **This decision is the documented update that S-3 requires for any new GET route**; it is recorded here because the Sprint 1 contract is frozen at v0.4, and it is an authorized extension only for these two admin-only, read-only routes — any further GET route needs its own documented decision.
 - `:id` is a 24-character hexadecimal id (any letter case); anything else → `400 VALIDATION_ERROR`, `path: "id"`, `code: "invalid_format"`.
 - Only Sprint 1 documents (`schemaVersion: 1`) are read or changed (§6.5). A legacy document is invisible: `404`.
 
@@ -195,6 +195,7 @@ Sprint 1 §2.2 side-effect rule: **entering `rejected` revokes every session of 
 
 - Responses are built from an explicit allow-list (§4.1, §4.2), never by serialising a document.
 - **Never returned:** `passwordHash`, `passwordChangedAt`, `emailVerification.*` (token hash, expiry, counters), `statusChangedBy`, `schemaVersion`, `updatedAt`, `__v`, `_id` (exposed as `id`), anything about sessions.
+- **Returned on purpose (details only):** `emailVerified` — a boolean derived from `emailVerifiedAt != null`, exactly as in Sprint 1's `AuthUser` (§7.1). It says *whether* the address was proven, nothing about the token or its state. It is not the `emailVerification` object.
 - The list carries only what a review table needs (no phone, no biography); the detail adds phone, verification flag, last login, biography and, for decided teachers, the reason.
 - The new admin-only fields `statusChangedAt` and `statusReason` are shown to **admins** only; the teacher's own `/auth/me` still does not contain them (Sprint 1 §6.4).
 - Logs carry ids only — never a name, an email, a phone number or the reason.

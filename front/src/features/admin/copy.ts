@@ -1,0 +1,136 @@
+import type { AccountStatus } from "../auth/types";
+import type { TeacherFilter } from "./teachers";
+
+/**
+ * Every Arabic string of the admin teacher-management screens (API error texts live in `features/auth/messages.ts`).
+ * Keep this file free of runtime imports: the unit tests load it directly with Node.
+ */
+
+export const TEACHER_STATUS_LABELS: Record<AccountStatus, string> = {
+  pending_verification: "بانتظار تفعيل البريد",
+  pending_approval: "قيد المراجعة",
+  approved: "معتمد",
+  rejected: "مرفوض",
+  suspended: "موقوف",
+};
+
+export const FILTER_LABELS: Record<TeacherFilter, string> = {
+  pending_approval: "قيد المراجعة",
+  approved: "معتمد",
+  rejected: "مرفوض",
+  all: "الكل",
+};
+
+export const ADMIN_COPY = {
+  nav: {
+    label: "قائمة الإدارة",
+    home: "لوحة الإدارة",
+    teachers: "إدارة المعلمين",
+  },
+
+  meta: {
+    teachers: "إدارة المعلمين",
+    teacher: "بيانات المعلم",
+  },
+
+  list: {
+    title: "إدارة المعلمين",
+    subtitle: "راجع طلبات انضمام المعلمين، واعتمدها أو ارفضها.",
+    filterLabel: "تصفية المعلمين حسب الحالة",
+    loading: "جارٍ تحميل قائمة المعلمين",
+    tableCaption: (filter: string) => `قائمة المعلمين: ${filter}`,
+    scrollHint: "يمكنك تمرير الجدول أفقيًا لرؤية كل الأعمدة.",
+    name: "الاسم",
+    email: "البريد الإلكتروني",
+    status: "الحالة",
+    registeredAt: "تاريخ التسجيل",
+    actions: "الإجراءات",
+    review: "مراجعة الطلب",
+    details: "عرض التفاصيل",
+    profileMissing: "الملف غير مكتمل",
+    summary: (total: number) => `عدد المعلمين في هذه القائمة: ${total}`,
+    empty: {
+      pending_approval: "لا توجد طلبات قيد المراجعة حاليًا.",
+      approved: "لا يوجد معلمون معتمدون بعد.",
+      rejected: "لا توجد طلبات مرفوضة.",
+      all: "لا يوجد معلمون مسجلون بعد.",
+    } satisfies Record<TeacherFilter, string>,
+    beyondLastPage: "لا توجد نتائج في هذه الصفحة.",
+    firstPage: "العودة إلى الصفحة الأولى",
+  },
+
+  pagination: {
+    label: "التنقل بين صفحات القائمة",
+    previous: "السابق",
+    next: "التالي",
+    pageOf: (page: number, total: number) => `صفحة ${page} من ${total}`,
+  },
+
+  details: {
+    loading: "جارٍ تحميل بيانات المعلم",
+    back: "العودة إلى قائمة المعلمين",
+    accountSection: "بيانات الحساب",
+    profileSection: "الملف التعريفي",
+    decisionSection: "قرار الإدارة",
+    fullName: "الاسم الكامل",
+    email: "البريد الإلكتروني",
+    phone: "رقم الهاتف",
+    status: "الحالة",
+    emailVerified: "تفعيل البريد الإلكتروني",
+    verifiedYes: "مفعّل",
+    verifiedNo: "غير مفعّل",
+    registeredAt: "تاريخ التسجيل",
+    lastLoginAt: "آخر تسجيل دخول",
+    neverLoggedIn: "لم يسجّل الدخول بعد",
+    decidedAt: "تاريخ القرار",
+    reason: "سبب الرفض",
+    noReason: "لم يُذكر سبب.",
+    noPhone: "غير متوفر",
+    subjects: "المواد",
+    gradeLevels: "المراحل الدراسية",
+    experience: "سنوات الخبرة",
+    years: (n: number) => (n === 0 ? "أقل من سنة" : n === 1 ? "سنة واحدة" : n === 2 ? "سنتان" : n <= 10 ? `${n} سنوات` : `${n} سنة`),
+    bio: "نبذة عن المعلم",
+    profileMissingTitle: "ملف المعلم غير مكتمل",
+    profileMissingBody: "لا يمكن اعتماد هذا المعلم أو رفضه حتى يكتمل ملفه. يُرجى التواصل مع الدعم الفني.",
+    notFoundTitle: "لم يتم العثور على هذا المعلم",
+    notFoundBody: "ربما أُدخل الرابط بشكل غير صحيح، أو لم يعد هذا الحساب متاحًا.",
+    decidedNote: "تم اتخاذ القرار بشأن هذا المعلم، ولا توجد إجراءات أخرى متاحة له حاليًا.",
+    pendingNote: "هذا المعلم بانتظار قرارك. راجع بياناته ثم اختر الإجراء المناسب.",
+  },
+
+  approve: {
+    button: "اعتماد المعلم",
+    title: "هل أنت متأكد من اعتماد هذا المعلم؟",
+    body: (name: string) => `بعد الاعتماد سيتمكن ${name} من الوصول إلى ميزات المعلمين المعتمدين في المنصة.`,
+    confirm: "تأكيد الاعتماد",
+    submitting: "جارٍ الاعتماد…",
+    success: "تم اعتماد المعلم بنجاح",
+  },
+
+  reject: {
+    button: "رفض الطلب",
+    title: "رفض طلب المعلم",
+    body: (name: string) => `سيتم رفض طلب انضمام ${name}، وإنهاء جلساته الحالية، ولن يتمكن من تسجيل الدخول.`,
+    reasonLabel: "سبب الرفض (اختياري)",
+    reasonHint: "سيتمكن المعلم من رؤية سبب الرفض.",
+    counter: (n: number, max: number) => `${n} من ${max} حرفًا`,
+    noEmail: "لن يُرسل بريد إلكتروني إلى المعلم حاليًا؛ سيظهر له القرار عند محاولة تسجيل الدخول.",
+    confirm: "تأكيد الرفض",
+    submitting: "جارٍ الرفض…",
+    success: "تم رفض طلب المعلم",
+  },
+
+  dialog: {
+    cancel: "إلغاء",
+  },
+
+  common: {
+    retry: "إعادة المحاولة",
+  },
+
+  errors: {
+    conflict: "تم اتخاذ قرار بشأن هذا المعلم مسبقًا. تم تحديث بياناته من الخادم.",
+    loadFailed: "تعذّر تحميل البيانات.",
+  },
+} as const;

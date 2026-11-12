@@ -14,6 +14,8 @@ export function Textarea({ label, hint, error, counter, id, className, ...props 
   const generatedId = useId();
   const fieldId = id ?? generatedId;
   const descriptionId = error || hint ? `${fieldId}-description` : undefined;
+  const counterId = counter ? `${fieldId}-counter` : undefined;
+  const describedBy = [descriptionId, counterId].filter(Boolean).join(" ") || undefined;
 
   return (
     <div className="flex flex-col gap-1.5">
@@ -25,7 +27,7 @@ export function Textarea({ label, hint, error, counter, id, className, ...props 
       <textarea
         id={fieldId}
         aria-invalid={error ? true : undefined}
-        aria-describedby={descriptionId}
+        aria-describedby={describedBy}
         className={cn(
           "min-h-28 w-full rounded-control border bg-surface px-4 py-3 text-base text-foreground",
           "placeholder:text-muted/70 transition-colors",
@@ -42,7 +44,11 @@ export function Textarea({ label, hint, error, counter, id, className, ...props 
             {error ?? hint}
           </p>
         )}
-        {counter && <p className="ms-auto shrink-0 text-sm text-muted">{counter}</p>}
+        {counter && (
+          <p id={counterId} className="ms-auto shrink-0 text-sm text-muted">
+            {counter}
+          </p>
+        )}
       </div>
     </div>
   );

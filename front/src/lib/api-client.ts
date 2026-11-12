@@ -8,6 +8,7 @@ import {
   type FieldIssueCode,
   type NotApprovedDetails,
   type RateLimitedDetails,
+  type TeacherStatusConflictDetails,
 } from "@/features/auth/types";
 import { env } from "@/lib/env";
 
@@ -89,6 +90,10 @@ export function normalizeDetails(code: ApiErrorCode, raw: unknown): ApiError["de
     case "ACCOUNT_NOT_APPROVED": {
       if (!isRecord(raw) || typeof raw.status !== "string") return undefined;
       return { status: raw.status } as NotApprovedDetails;
+    }
+    case "TEACHER_STATUS_CONFLICT": {
+      if (!isRecord(raw) || typeof raw.status !== "string") return undefined;
+      return { status: raw.status } as TeacherStatusConflictDetails;
     }
     default:
       return undefined;

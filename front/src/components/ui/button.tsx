@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils";
 
 import { Spinner } from "./spinner";
 
-export type ButtonVariant = "primary" | "secondary" | "outline" | "ghost";
+export type ButtonVariant = "primary" | "secondary" | "outline" | "ghost" | "danger";
 
 const variants: Record<ButtonVariant, string> = {
   primary: "bg-primary text-white hover:bg-primary-hover",
@@ -14,6 +14,8 @@ const variants: Record<ButtonVariant, string> = {
   outline:
     "border border-primary/30 bg-surface text-primary hover:border-primary hover:bg-light-blue",
   ghost: "text-primary hover:bg-light-blue",
+  /** Destructive confirmations (for example rejecting a teacher). The text always says what happens. */
+  danger: "bg-danger text-white hover:bg-red-800",
 };
 
 const sizes: Record<Size, string> = {
@@ -61,7 +63,7 @@ export function Button({
         <Spinner
           size="sm"
           label="جارٍ التنفيذ"
-          className={variant === "primary" ? "text-white" : undefined}
+          className={variant === "primary" || variant === "danger" ? "text-white" : undefined}
         />
       )}
       {children}

@@ -28,6 +28,8 @@ export const API_ERROR_MESSAGES: Record<ApiErrorCode, string> = {
   PAYLOAD_TOO_LARGE: "حجم البيانات المرسلة كبير جدًا.",
   UNSUPPORTED_MEDIA_TYPE: "نوع الطلب غير مدعوم. حاول مرة أخرى.",
   RATE_LIMITED: "محاولات كثيرة. حاول مرة أخرى بعد قليل.",
+  TEACHER_STATUS_CONFLICT: "تم اتخاذ قرار بشأن هذا المعلم مسبقًا.",
+  TEACHER_PROFILE_MISSING: "ملف هذا المعلم غير مكتمل، لذلك لا يمكن اعتماده أو رفضه الآن. يُرجى التواصل مع الدعم الفني.",
   INTERNAL_SERVER_ERROR: "حدث خطأ غير متوقع.",
   NETWORK_ERROR: "تعذّر الاتصال بالخادم. تحقق من الإنترنت وحاول مرة أخرى.",
 };
@@ -85,6 +87,12 @@ export const FIELD_MESSAGE_OVERRIDES: Record<string, Partial<Record<ClientFieldC
     required: "اكتب سنوات خبرتك.",
     invalid_type: "اكتب عددًا صحيحًا بالأرقام.",
     out_of_range: "سنوات الخبرة تكون بين 0 و60.",
+  },
+  reason: {
+    too_short: "اكتب سبب الرفض، أو اترك الحقل فارغًا.",
+    too_long: "سبب الرفض طويل (500 حرف كحد أقصى).",
+    invalid_format: "اكتب سبب الرفض بالعربية، دون رموز خاصة.",
+    invalid_type: "سبب الرفض غير صالح.",
   },
   bio: {
     required: "اكتب نبذة مختصرة عنك.",

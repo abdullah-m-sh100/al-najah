@@ -4,6 +4,8 @@ _Contract: Sprint 1 Auth Contract v0.4 (not edited) · branch `development`_
 
 | Pass | Summary |
 | --- | --- |
+| **S2-UNIFIED-05 (2026-11-12)** | **Real approval verified on local development** (§12): the owner approved the real pending teacher in the admin UI with explicit consent; read-only checks show it `approved`, decided by the existing admin, and the teacher reaches `/teacher`. API/UI field consistency confirmed (`emailVerified` boolean vs never-returned `emailVerification`). Two accessibility defects fixed. Backend **1264/1264**, Frontend **92/92**, isolated Chromium E2E **71/71**, HTTP smoke 14/14. Frontend committed locally (`feat(admin): implement teacher management interface`). Sprint 2 not closed (notifications, OD-09b). |
+| **S2-UNIFIED-04 (2026-11-11)** | Test-isolation fix committed as `54141d7`, teacher-approval backend as `2956f5a` (§11.1). **Admin teacher-management UI** (`/admin/teachers`, `/admin/teachers/details?id=`; `sprint2-frontend-teacher-management.md`). Backend **1264/1264** with the unchanged local `.env`; Frontend **92/92**; typecheck/lint/build ✅; real Chromium E2E **69/69** on an isolated stack (`alnajah_test`); HTTP smoke 14/14. `alnajah_dev` decision fingerprint unchanged; the real teacher was not decided. Frontend not committed. |
 | **S2-UNIFIED-03 (2026-11-11)** | **Teacher approval API** (§10, contract `contracts/sprint2-teacher-approval-contract.md`): `GET /admin/teachers`, `GET /admin/teachers/:id`, `POST /admin/teachers/:id/approve`, `POST /admin/teachers/:id/reject`, admin-only, one conditional atomic update per decision, sessions revoked on rejection. No schema change, no new index, no new dependency, no Frontend change. Backend typecheck ✅, build ✅, **+35 tests**; with the test-isolation fix `54141d7` (§10.8) the full suite is **1264/1264** with the owner's unchanged `.env`. Frontend typecheck ✅, lint ✅, **72/72**, build ✅. Compiled-API HTTP smoke on `alnajah_test` **14/14**. `alnajah_dev` read only (the owner's first admin and one pending teacher are there, untouched). Committed as `feat(admin): implement teacher approval backend` (S2-UNIFIED-04). |
 | **S2-UNIFIED-02, part 1 (2026-11-11)** | A full-suite run exposed a **pre-existing Sprint 1 defect** in the development mail outbox (messages written in the same millisecond could be listed out of order — reproduced in 6 of 40 runs). Fixed in its own commit **`b7aca7e` — `fix(mail): ensure deterministic local outbox ordering`** (§9). Then this T-11 work was committed as `feat(admin): implement secure initial admin bootstrap`. Backend **1223/1223**, frontend **72/72**, typecheck/lint/build ✅. `alnajah_dev` read-only preflight: local host, exact ASCII name, `NODE_ENV=development`, 10/10 indexes, **0 users, 0 admins**, reserved id free; `admin:create` dry run `ready: true`; nothing written. **No admin created yet** — waiting for the owner's email, name and explicit write approval. |
 | **S2-UNIFIED-01 (2026-11-11)** | Sprint 1 closed in commit `2ddeccf` (`docs(auth): finalize sprint 1 closure`). **T-11 — first-admin bootstrap command** built: `npm run admin:create`, dry run by default, insert-only, atomic against concurrent runs. Backend: typecheck ✅, build ✅, **1217/1217** (33 files; +57). Frontend unchanged: typecheck ✅, lint ✅, **72/72**, build ✅. Real browser: **20/20** with an admin created by the compiled command on `alnajah_test`; Sprint 1 E2E **59/59**. **No admin and no document was created in `alnajah_dev`** (read-only checks only). Not committed. |
@@ -199,3 +201,88 @@ S2-UNIFIED-04 must build, in Arabic only, RTL, Cairo, without changing the visua
 ### 10.8 Pre-existing test-isolation weakness — fixed in `54141d7`
 
 `tests/auth-model-policy.test.ts` ("fresh process with `NODE_ENV=production`") copied `process.env` into its child process, and the test process had already loaded the developer's local `.env` (`src/config/env.ts` imports `dotenv/config`). With `MAIL_LOCAL_OUTBOX=true` in that `.env`, the child was refused by the (correct) production guard. Fixed separately, before this checkpoint, in **`54141d7` — `fix(test): isolate production env validation`**: Vitest sets `DOTENV_CONFIG_PATH` to a file that never exists, and `tests/helpers/child-env.ts` removes local-only variables from explicitly configured children; 6 regression tests (`tests/test-env-isolation.test.ts`) include the real production guard. Production validation is unchanged. With the owner's unchanged `.env`: **1264/1264**.
+
+## 11. S2-UNIFIED-04 — test isolation fix, backend checkpoints, admin teacher-management UI
+
+### 11.1 Checkpoints (local, not pushed)
+
+| Commit | Content |
+| --- | --- |
+| `54141d7` `fix(test): isolate production env validation` | §10.8: Vitest `DOTENV_CONFIG_PATH` → a file that never exists; `tests/helpers/child-env.ts`; 6 regression tests incl. the real production guard. `vitest.config.ts`, `tests/auth-model-policy.test.ts`, the helper and the new test file only |
+| `2956f5a` `feat(admin): implement teacher approval backend` | The S2-UNIFIED-03 backend, contract and documentation (§10) |
+
+### 11.2 Frontend
+
+Described in `sprint2-frontend-teacher-management.md`: `/admin/teachers` (list, filters, pagination), `/admin/teachers/details?id=` (details, approve, reject), admin navigation, the two new error codes in the client and the Arabic catalogue. Not committed (for review).
+
+### 11.3 Results (all with the owner's unchanged `.env`, `MAIL_LOCAL_OUTBOX=true`)
+
+| Check | Result |
+| --- | --- |
+| Backend `typecheck` / `build` | ✅ / ✅ |
+| Backend `npm test` | **1264/1264** (35 files) — no variable override needed any more |
+| Local-outbox + isolation + admin-teacher tests (targeted) | 59/59 |
+| Compiled API HTTP smoke (admin teacher endpoints) | 14/14 |
+| Frontend `typecheck` / `lint` / `test` / `build` | ✅ / ✅ / **92/92** / ✅ |
+| Real Chromium E2E (isolated `:3100` → `:4100` → `alnajah_test`) | **69/69** |
+
+### 11.4 Database safety
+
+`alnajah_dev` read only. Before and after the browser run, a fingerprint of every user's role, status, reason, decision date, decider, email and password hash was identical (`eb69590ffe631e33`): 1 admin `approved`, 1 teacher `pending_approval`. **The real teacher was neither approved nor rejected.** The full-database fingerprint differs from S2-UNIFIED-03 because the owner's own dev servers were running (sessions are renewed by use); no automated write reached `alnajah_dev` (every browser request to `:4000` was blocked: 0 attempts).
+
+### 11.5 Remaining Sprint 2 work
+
+Manual walk-through by the owner on local development (S2-UNIFIED-05), with the owner deciding on the real pending teacher; teacher notifications (TA-D-08, needs a mail decision); suspension / reinstatement / re-open (OD-08); decision history; rate limits for admin routes (OD-05).
+
+## 12. S2-UNIFIED-05 — real approval on local development, final review, checkpoint
+
+### 12.1 API contract consistency
+
+Every field the screens show comes from an authorized response of contract §4: list → `fullName`, `email`, `status`, `createdAt`, `teacherProfile` (null = missing); details → `fullName`, `email`, `phone`, `status`, `emailVerified`, `createdAt`, `lastLoginAt`, `statusChangedAt`, `statusReason` (rejected/suspended only), `teacherProfile` with `bio`. `emailVerified` is a boolean derived from `emailVerifiedAt` (as in Sprint 1 `AuthUser`) and was in the contract from v1.0 (§4.2, test 6); what is never returned is the `emailVerification` object (token hash, expiry, counters). Contract §9 now states this distinction, and TA-D-07 states that it is the documented S-3 update for exactly the two admin GET routes. No backend response was widened.
+
+### 12.2 Defects fixed in the final review
+
+1. After a successful decision, focus returned to the (disabled, then removed) opener button and was lost on `<body>`; it now moves to the teacher heading.
+2. The list total was exposed twice to assistive technology; the visible copy is now `aria-hidden` (the live region announces it once).
+
+### 12.3 Real workflow on `alnajah_dev` (owner-performed, read-only verification)
+
+| Step | Result |
+| --- | --- |
+| Before: read-only check | local `127.0.0.1:27017`, `alnajah_dev`, no credentials; 1 admin `approved`, 1 teacher `pending_approval` (email verified, phone, `schemaVersion` 1, exactly 1 profile), 0 orphan profiles, 14 indexes |
+| Authorization | Owner's explicit answer to "هل توافق على اعتماد حساب المعلم الحقيقي الموجود في alnajah_dev؟": **approved**, owner performs it in the UI. Claude sent no request and changed nothing |
+| Admin UI review + approval (owner, manual) | Reported by the owner: list, details and dialogs as specified; approval confirmed once; success message shown |
+| First read-only check (right after the answer) | Still `pending_approval` — the approval had not been carried out yet at that moment; reported as not verified, nothing assumed |
+| Teacher access (owner, manual) | Reported by the owner: teacher logs in, lands on `/teacher` with "تم اعتماد حسابك", no longer sent to the pending screen |
+| After: read-only check | teacher **`approved`**, decision date set, `statusReason` null, decided by the existing admin, logged in after the decision, 1 live session; admin still `approved`; 2 users, 1 profile, 14 indexes |
+
+Rejection was **not** exercised on the owner's real teacher; it is covered on `alnajah_test` only.
+
+### 12.4 Automated evidence (separate from the manual verification)
+
+| Check | Result |
+| --- | --- |
+| Backend typecheck / build / tests | ✅ / ✅ / **1264/1264** (owner's unchanged `.env`) |
+| Frontend typecheck / lint / tests / build | ✅ / ✅ / **92/92** / ✅ |
+| Compiled-API HTTP smoke (`alnajah_test`) | 14/14 |
+| Real Chromium E2E, isolated (`:3100` → `:4100` → `alnajah_test`, `:4000` blocked) | **71/71** (69 + focus after decision + single announcement of the total) |
+
+### 12.5 Checkpoint
+
+The frontend teacher-management work is committed locally as `feat(admin): implement teacher management interface` (hash in the final report and §11.1 of the next pass). Not pushed.
+
+### 12.6 Sprint 2 status
+
+| Item | State |
+| --- | --- |
+| T-11 first-admin bootstrap | Done (`67093d8`), real admin created by the owner |
+| Teacher approval backend | Done (`2956f5a`) |
+| Teacher management frontend | Done (this checkpoint) |
+| Real approval flow | Verified on local development (owner) |
+| Rejection flow | Verified in isolated tests only (by design) |
+| Arabic status notices to the teacher | In place (pending screen, `/teacher`, rejected notice with the reason at login) |
+| Email notifications of decisions | **Not implemented** (TA-D-08; no production mail provider) |
+| Admin security controls (OD-09b: forced password change, 2FA, last-admin protection; admin rate limits OD-05) | **Open** |
+| Other open decisions | OD-08 (re-open / re-apply), suspension and reinstatement, decision history |
+
+Sprint 2 is **not closed**: notifications and the OD-09b admin controls remain in its scope.
