@@ -147,6 +147,8 @@ export const API_ERROR_CODES = [
   // Sprint 2 teacher-approval contract §5 (admin decisions).
   "TEACHER_STATUS_CONFLICT",
   "TEACHER_PROFILE_MISSING",
+  // Sprint 3 groups contract §I (G-D-04): a required index is not ready yet.
+  "SERVICE_UNAVAILABLE",
   "INTERNAL_SERVER_ERROR",
   "NETWORK_ERROR", // client-side only: fetch rejected / no response
 ] as const;

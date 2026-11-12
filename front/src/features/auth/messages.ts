@@ -30,6 +30,7 @@ export const API_ERROR_MESSAGES: Record<ApiErrorCode, string> = {
   RATE_LIMITED: "محاولات كثيرة. حاول مرة أخرى بعد قليل.",
   TEACHER_STATUS_CONFLICT: "تم اتخاذ قرار بشأن هذا المعلم مسبقًا.",
   TEACHER_PROFILE_MISSING: "ملف هذا المعلم غير مكتمل، لذلك لا يمكن اعتماده أو رفضه الآن. يُرجى التواصل مع الدعم الفني.",
+  SERVICE_UNAVAILABLE: "الخدمة غير متاحة مؤقتًا. يرجى المحاولة لاحقًا.",
   INTERNAL_SERVER_ERROR: "حدث خطأ غير متوقع.",
   NETWORK_ERROR: "تعذّر الاتصال بالخادم. تحقق من الإنترنت وحاول مرة أخرى.",
 };

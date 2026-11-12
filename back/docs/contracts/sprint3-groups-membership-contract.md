@@ -147,7 +147,7 @@ Sprint 1 envelopes and field-issue codes; strict bodies (`unrecognized_key`); En
 
 They are **separate from `AUTH_INDEXES`**: the admin bootstrap's readiness check and the default `db:ensure-indexes` keep their Sprint 1/2 scope. New option: `npm run db:ensure-indexes -- --scope groups` (preview) / `--scope all`.
 
-**Development database — owner-approved step, NOT executed:** from `back/`, `npm run db:ensure-indexes -- --scope groups` (preview: two `missing` indexes on an absent collection), then `npm run db:ensure-indexes -- --scope groups --execute --confirm-database alnajah_dev`, then the preview again (two `exists`). Read-only before and after: users unchanged. Until then group creation in `alnajah_dev` answers `503` (G-D-04).
+**Development database — executed 2026-11-12 with the owner's explicit approval (S3-UNIFIED-02):** the two indexes exist in `alnajah_dev` (empty `groups` collection created by MongoDB with them). The procedure, for any other database: from `back/`, `npm run db:ensure-indexes -- --scope groups` (preview: two `missing` indexes on an absent collection), then `npm run db:ensure-indexes -- --scope groups --execute --confirm-database alnajah_dev`, then the preview again (two `exists`). Read-only before and after: users unchanged. Until then group creation in `alnajah_dev` answers `503` (G-D-04).
 
 ## K. Concurrency
 
@@ -157,7 +157,7 @@ IMPLEMENTED: concurrent creations get distinct codes (unique index + retry on co
 
 Lessons, videos, PDFs, quizzes, assignments and discussions belong to **one group** (`groupId`) and are created only by its owner. Reads follow §G. Files are never served from a public path without a per-request authorization check. Details per module in later contracts.
 
-## M. Frontend integration — PLANNED (S3-UNIFIED-02)
+## M. Frontend integration — IMPLEMENTED for teacher groups (S3-UNIFIED-02, see `docs/sprint3-frontend-teacher-groups.md`)
 
 Teacher area navigation with "مجموعاتي"; groups list (paginated, empty state "لم تنشئ أي مجموعة بعد."); create form (name 3–80, optional description ≤ 500 with counter); details page; the code displayed as `XXXX-XXXX` in an LTR island, with a copy button ("نسخ الرمز" → "تم نسخ الرمز") and a note that the code lets students request to join; loading, validation, `409`, `429`, `503` ("إنشاء المجموعات غير متاح حاليًا") and network states; Arabic only, RTL, Cairo, existing components, 320–1440 px, keyboard and screen-reader support. New error code for the Frontend catalogue: `SERVICE_UNAVAILABLE` (and the existing `TEACHER_PROFILE_MISSING`).
 
