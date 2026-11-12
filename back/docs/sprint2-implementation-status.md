@@ -4,6 +4,7 @@ _Contract: Sprint 1 Auth Contract v0.4 (not edited) · branch `development`_
 
 | Pass | Summary |
 | --- | --- |
+| **S2-UNIFIED-08 (2026-11-12)** | **Final verification** (`sprint2-final-verification.md`): acceptance matrix A–D, lifecycle review, open decisions. Backend **1307/1307**, Frontend **98/98**, HTTP 14/14, isolated Chromium **80/80** (admin/notifications) and **59/59** (Sprint 1 registration/sessions). Manual local-notification check M-05 **BLOCKED** (owner authorized one extra dev teacher; the dev servers were not running, nothing was created). Decision: **READY FOR LOCAL CLOSURE, PENDING OWNER DECISION** (M-05 and approval of deferrals). Not production ready. |
 | **S2-UNIFIED-07 (2026-11-12)** | **Teacher decision notifications** (`sprint2-teacher-notifications.md`, contract TA-D-13): Arabic RTL approval and rejection emails through the existing `MailService`, sent only after the committed decision from the persisted record, failures logged and never undoing the decision; local outbox extended (kind, legacy files, links only for verification). Production: no provider (OD-03, blocker). Backend **1307/1307**, Frontend **98/98**, Chromium E2E **80/80** (temporary outbox), HTTP smoke 14/14. `alnajah_dev` unchanged. |
 | **S2-UNIFIED-06 (2026-11-12)** | **Admin security controls** (`sprint2-admin-security.md`, contract TA-D-12): per-admin rate limits on the admin API (reads 120/min, decisions 10/min, after the auth chain, `429` + `Retry-After`); last-admin invariant audited and locked by tests (no operation can remove or demote an admin); password policy and MFA decisions documented and deferred; frontend Arabic 429 message, no automatic retry. Backend **1281/1281**, Frontend **95/95**, Chromium E2E **73/73**, HTTP smoke 14/14. `alnajah_dev` read only, decision fingerprint unchanged. |
 | **S2-UNIFIED-05 (2026-11-12)** | **Real approval verified on local development** (§12): the owner approved the real pending teacher in the admin UI with explicit consent; read-only checks show it `approved`, decided by the existing admin, and the teacher reaches `/teacher`. API/UI field consistency confirmed (`emailVerified` boolean vs never-returned `emailVerification`). Two accessibility defects fixed. Backend **1264/1264**, Frontend **92/92**, isolated Chromium E2E **71/71**, HTTP smoke 14/14. Frontend committed locally (`feat(admin): implement teacher management interface`). Sprint 2 not closed (notifications, OD-09b). |
@@ -324,3 +325,12 @@ Full description and evidence: `sprint2-teacher-notifications.md`.
 | Durable delivery (transactional outbox) | DEFERRED — a crash between update and send loses the notice |
 
 **Database and outbox safety.** `alnajah_dev` read only; decision fingerprint `2ad7ee9ed73507e0` before and after. The browser run used a copy of the compiled API whose outbox is a temporary folder; the owner's `back/.local-mail` held the same single file before and after. No notification was sent for the real (already approved) teacher.
+
+## 15. S2-UNIFIED-08 — final verification
+
+See `sprint2-final-verification.md` (acceptance matrix, open decisions, Sprint 3 handoff).
+
+- **Closure decision:** READY FOR LOCAL CLOSURE, PENDING OWNER DECISION. Missing: M-05 (manual local notification check) and the owner's approval of the documented deferrals. Not production ready (P-01 … P-06 blocked).
+- **M-05:** the owner authorized creating one additional development teacher; read-only checks found no new user, no pending registration and no new outbox message because the development servers on `:3000`/`:4000` were not running. Nothing was created or changed; the step is BLOCKED, not failed, and is described in §6 of the final verification.
+- **Isolation:** the Sprint 1 browser suite, which assumed `:3000`/`:4000`, was run as an isolated copy on `:3100`/`:4100` with a temporary outbox, so it could not reach the owner's servers, `alnajah_dev` or `back/.local-mail`.
+- **Database:** `alnajah_dev` read only; decision fingerprint `2ad7ee9ed73507e0` throughout; 1 admin and 1 teacher, both `approved`; the owner's outbox kept its single message.
