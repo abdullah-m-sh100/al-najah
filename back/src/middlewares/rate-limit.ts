@@ -218,3 +218,18 @@ export function createAdminRateLimiters(now?: () => number) {
 }
 
 export type AdminRateLimiters = ReturnType<typeof createAdminRateLimiters>;
+
+/**
+ * Approved-teacher group API (Sprint 3 contract G-D-07), per authenticated teacher, in memory (per process; OD-05).
+ * Reads: 120 per minute. Group creation: 20 per hour (a teacher creates a handful of groups; this stops scripted
+ * spam and code harvesting without touching normal use).
+ */
+export function createTeacherGroupRateLimiters(now?: () => number) {
+  const clock = now ? { now } : {};
+  return {
+    read: createRateLimiter({ name: "teacher-read", windowMs: MINUTE, max: 120, key: authenticatedUserKey, methods: ["GET", "HEAD"], ...clock }),
+    create: createRateLimiter({ name: "teacher-group-create", windowMs: HOUR, max: 20, key: authenticatedUserKey, methods: ["POST"], ...clock }),
+  };
+}
+
+export type TeacherGroupRateLimiters = ReturnType<typeof createTeacherGroupRateLimiters>;

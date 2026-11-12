@@ -1,9 +1,11 @@
 import { Router } from "express";
 
-import type { AdminRateLimiters } from "../middlewares/rate-limit.js";
+import type { AdminRateLimiters, TeacherGroupRateLimiters } from "../middlewares/rate-limit.js";
 import { createAdminRouter } from "./admin/admin.routes.js";
 import { createTeacherApprovalService, type TeacherApprovalService } from "./admin/teacher-approval.service.js";
 import { createAuthRouter, createAuthServices, type AuthRouterOptions, type AuthServices } from "./auth/auth.routes.js";
+import { createTeacherRouter } from "./groups/teacher-groups.routes.js";
+import { createTeacherGroupsService, type TeacherGroupsService } from "./groups/teacher-groups.service.js";
 import { healthRouter } from "./health/health.routes.js";
 
 /**
@@ -16,10 +18,12 @@ export function createApiV1Router(
   authOptions: AuthRouterOptions = {},
   teachers: TeacherApprovalService = createTeacherApprovalService({ sessions: auth.sessions }),
   adminLimits?: AdminRateLimiters,
+  teacher: { groups?: TeacherGroupsService; limits?: TeacherGroupRateLimiters } = {},
 ): Router {
   const router = Router();
   router.use("/health", healthRouter);
   router.use("/auth", createAuthRouter(auth, authOptions));
   router.use("/admin", createAdminRouter(auth.auth, teachers, adminLimits));
+  router.use("/teacher", createTeacherRouter(auth.auth, teacher.groups ?? createTeacherGroupsService(), teacher.limits));
   return router;
 }

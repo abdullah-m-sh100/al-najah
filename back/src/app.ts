@@ -3,13 +3,14 @@ import express, { type Express } from "express";
 
 import { env } from "./config/env.js";
 import { configureTrustProxy } from "./config/trust-proxy.js";
-import { ADMIN_MOUNT_PATH, AUTH_MOUNT_PATH, configureBodyParsers } from "./middlewares/body-parsers.js";
+import { ADMIN_MOUNT_PATH, AUTH_MOUNT_PATH, configureBodyParsers, TEACHER_MOUNT_PATH } from "./middlewares/body-parsers.js";
 import { errorHandler } from "./middlewares/error-handler.js";
 import { notFoundHandler } from "./middlewares/not-found.js";
 import { createAuthRateLimiters } from "./middlewares/rate-limit.js";
 import { noStore, originGuard, requireJsonContentType } from "./middlewares/security.js";
-import type { AdminRateLimiters } from "./middlewares/rate-limit.js";
+import type { AdminRateLimiters, TeacherGroupRateLimiters } from "./middlewares/rate-limit.js";
 import type { TeacherApprovalService } from "./modules/admin/teacher-approval.service.js";
+import type { TeacherGroupsService } from "./modules/groups/teacher-groups.service.js";
 import type { AuthServices } from "./modules/auth/auth.routes.js";
 import { createApiV1Router } from "./modules/index.js";
 
@@ -20,6 +21,10 @@ export interface AppOptions {
   adminTeachers?: TeacherApprovalService;
   /** Replaces the per-admin rate limiters (tests: a clock). Defaults to fresh in-memory limiters per app. */
   adminRateLimiters?: AdminRateLimiters;
+  /** Replaces the teacher groups service (tests: an injected code generator). */
+  teacherGroups?: TeacherGroupsService;
+  /** Replaces the per-teacher rate limiters (tests: a clock). */
+  teacherRateLimiters?: TeacherGroupRateLimiters;
 }
 
 export function createApp(options: AppOptions = {}): Express {
@@ -50,9 +55,11 @@ export function createApp(options: AppOptions = {}): Express {
   // A request rejected by an earlier guard has no side effects.
   app.use(AUTH_MOUNT_PATH, noStore);
   app.use(ADMIN_MOUNT_PATH, noStore);
+  app.use(TEACHER_MOUNT_PATH, noStore);
   app.use(originGuard);
   app.use(AUTH_MOUNT_PATH, requireJsonContentType);
   app.use(ADMIN_MOUNT_PATH, requireJsonContentType);
+  app.use(TEACHER_MOUNT_PATH, requireJsonContentType);
 
   // IP-level limits (§2.10). Mounted with `app.use` so they stay middleware (not routes): the
   // GET allow-list of §2.11.3 S-3 is about routes. Each limiter filters by method and exact path.
@@ -67,7 +74,10 @@ export function createApp(options: AppOptions = {}): Express {
 
   configureBodyParsers(app);
 
-  app.use("/api/v1", createApiV1Router(options.auth, { loginPerEmail: limits.loginPerEmail.middleware }, options.adminTeachers, options.adminRateLimiters));
+  app.use("/api/v1", createApiV1Router(options.auth, { loginPerEmail: limits.loginPerEmail.middleware }, options.adminTeachers, options.adminRateLimiters, {
+      ...(options.teacherGroups ? { groups: options.teacherGroups } : {}),
+      ...(options.teacherRateLimiters ? { limits: options.teacherRateLimiters } : {}),
+    }));
 
   app.use(notFoundHandler);
   app.use(errorHandler);

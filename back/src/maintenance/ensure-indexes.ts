@@ -2,6 +2,8 @@ import { config as loadDotenv } from "dotenv";
 import mongoose from "mongoose";
 
 import { databaseNameFromUri, redactMongoUri } from "../utils/redact-uri.js";
+import { AUTH_INDEXES } from "../modules/auth/auth-indexes.js";
+import { GROUP_INDEX_DEFINITIONS } from "../modules/groups/group-indexes.js";
 import { executePlan, formatPlan, planIndexes, type IndexWriter } from "./index-management.js";
 import { readOnlyFromConnection } from "./readonly-db.js";
 
@@ -13,6 +15,7 @@ import { readOnlyFromConnection } from "./readonly-db.js";
  *   npm run db:ensure-indexes -- --execute --confirm-database <name>
  *                                                              required when the database is not "*_test"
  *   add --json for machine-readable output
+ *   add --scope groups for the Sprint 3 `groups` indexes only (default: --scope auth, the Sprint 1 set; --scope all)
  *
  * It prints the database it looked at first. It only ever creates missing indexes: it never drops or alters
  * one, and it changes nothing when an existing index differs or the data would block a unique index.
@@ -24,6 +27,8 @@ loadDotenv({ quiet: true, ...(process.env.DOTENV_CONFIG_PATH ? { path: process.e
 const args = process.argv.slice(2);
 const asJson = args.includes("--json");
 const execute = args.includes("--execute");
+
+const SCOPES = { auth: AUTH_INDEXES, groups: GROUP_INDEX_DEFINITIONS, all: [...AUTH_INDEXES, ...GROUP_INDEX_DEFINITIONS] } as const;
 
 function optionValue(name: string): string | null {
   const inline = args.find((arg) => arg.startsWith(`${name}=`));
@@ -37,6 +42,10 @@ const fail = (message: string, code = 2): never => {
   console.error(message);
   process.exit(code);
 };
+
+const scopeName = optionValue("--scope") ?? "auth";
+if (!(scopeName in SCOPES)) fail(`Unknown --scope ${scopeName}. Use auth (default), groups or all.`);
+const definitions = SCOPES[scopeName as keyof typeof SCOPES];
 
 const uri = process.env.MONGODB_URI?.trim();
 if (!uri || !/^mongodb(\+srv)?:\/\/.+/.test(uri)) {
@@ -71,7 +80,7 @@ const connection = await mongoose
 
 try {
   // Planning uses the read-only window only; the writer below is created solely for --execute.
-  const plan = await planIndexes(readOnlyFromConnection(connection));
+  const plan = await planIndexes(readOnlyFromConnection(connection), definitions);
 
   if (!execute) {
     console.log(asJson ? JSON.stringify({ mode: "preview", plan }, null, 2) : formatPlan(plan, "preview"));
@@ -88,8 +97,8 @@ try {
         await db.collection(collection).createIndex(key, options);
       },
     };
-    const result = await executePlan(plan, writer);
-    const after = await planIndexes(readOnlyFromConnection(connection));
+    const result = await executePlan(plan, writer, definitions);
+    const after = await planIndexes(readOnlyFromConnection(connection), definitions);
     if (asJson) {
       console.log(JSON.stringify({ mode: "execute", plan, result, after }, null, 2));
     } else {

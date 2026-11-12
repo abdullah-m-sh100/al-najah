@@ -334,7 +334,9 @@ describe("AC-CSRF-09: GET allow-list", () => {
   // Today: only GET /api/v1/health (app → apiV1Router → healthRouter → "/").
   // health, GET /auth/me since T-9, and — Sprint 2 teacher-approval contract decision TA-D-07, extending S-3 — the two
   // read-only admin routes GET /admin/teachers and GET /admin/teachers/:id (admin session required, no write).
-  const ALLOWED_GET_ROUTES = ["2:/", "2:/me", "2:/teachers", "2:/teachers/:id"];
+  // Sprint 3 groups contract decision G-D-08 (another documented S-3 update): the approved-teacher, owner-scoped,
+  // read-only GET /teacher/groups and GET /teacher/groups/:id.
+  const ALLOWED_GET_ROUTES = ["2:/", "2:/groups", "2:/groups/:id", "2:/me", "2:/teachers", "2:/teachers/:id"];
 
   it("registers no GET/HEAD route beyond the allow-list", () => {
     const stack = (app as unknown as { router: { stack: Layer[] } }).router.stack;
