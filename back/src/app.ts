@@ -8,6 +8,7 @@ import { errorHandler } from "./middlewares/error-handler.js";
 import { notFoundHandler } from "./middlewares/not-found.js";
 import { createAuthRateLimiters } from "./middlewares/rate-limit.js";
 import { noStore, originGuard, requireJsonContentType } from "./middlewares/security.js";
+import type { AdminRateLimiters } from "./middlewares/rate-limit.js";
 import type { TeacherApprovalService } from "./modules/admin/teacher-approval.service.js";
 import type { AuthServices } from "./modules/auth/auth.routes.js";
 import { createApiV1Router } from "./modules/index.js";
@@ -17,6 +18,8 @@ export interface AppOptions {
   auth?: AuthServices;
   /** Replaces the admin teacher-approval service (tests: a clock). Defaults to one bound to `auth.sessions`. */
   adminTeachers?: TeacherApprovalService;
+  /** Replaces the per-admin rate limiters (tests: a clock). Defaults to fresh in-memory limiters per app. */
+  adminRateLimiters?: AdminRateLimiters;
 }
 
 export function createApp(options: AppOptions = {}): Express {
@@ -64,7 +67,7 @@ export function createApp(options: AppOptions = {}): Express {
 
   configureBodyParsers(app);
 
-  app.use("/api/v1", createApiV1Router(options.auth, { loginPerEmail: limits.loginPerEmail.middleware }, options.adminTeachers));
+  app.use("/api/v1", createApiV1Router(options.auth, { loginPerEmail: limits.loginPerEmail.middleware }, options.adminTeachers, options.adminRateLimiters));
 
   app.use(notFoundHandler);
   app.use(errorHandler);

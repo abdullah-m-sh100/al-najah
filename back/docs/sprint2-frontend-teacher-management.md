@@ -71,6 +71,10 @@ The E2E covers: navigation; pending default, approved, rejected, all; pagination
 - The list is not refreshed live; it reloads on every visit and after every decision (from the server).
 - Suspension, reinstatement and re-opening are not offered (not in the API).
 
+## 8b. Rate limits (S2-UNIFIED-06)
+
+`429 RATE_LIMITED` from the admin limiter (TA-D-12) is its own failure kind: "تم إرسال طلبات كثيرة خلال وقت قصير. يرجى المحاولة بعد قليل." (with the wait in seconds when the server sends a sane `retryAfterSeconds`). Lists offer a manual retry; a decision shows the message in its dialog; nothing is retried automatically. `src/features/admin/components/error-message.ts` chooses the text; `classifyFailure` / `retryAfterOf` in `teachers.ts`. Chromium E2E 73/73.
+
 ## 8. Final review (S2-UNIFIED-05)
 
 - Focus after a successful decision moves to the teacher heading (it was lost on `<body>` because the opener is disabled and then removed).

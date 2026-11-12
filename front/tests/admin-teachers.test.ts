@@ -23,6 +23,7 @@ import {
   parseListParams,
   reasonLength,
   reloadsAfter,
+  retryAfterOf,
 } from "../src/features/admin/teachers.ts";
 import { API_ERROR_MESSAGES, fieldMessage } from "../src/features/auth/messages.ts";
 import { decideAccess, requirementFor } from "../src/features/auth/navigation.ts";
@@ -146,7 +147,7 @@ describe("errors and concurrency (scenarios 21–26)", () => {
   it("(25) a network failure or a server error of a LOAD offers retry; nothing is retried automatically", () => {
     assert.equal(classifyFailure({ code: "NETWORK_ERROR" }), "network");
     assert.equal(classifyFailure({ code: "INTERNAL_SERVER_ERROR" }), "generic");
-    assert.equal(classifyFailure({ code: "RATE_LIMITED" }), "generic");
+    assert.equal(classifyFailure({ code: "RATE_LIMITED" }), "rate_limited"); // its own kind since S2-UNIFIED-06
     assert.equal(offersRetry("network"), true);
     assert.equal(offersRetry("generic"), true);
     assert.equal(offersRetry("conflict"), false);
@@ -225,5 +226,29 @@ describe("(30) Arabic only", () => {
     assert.match(date, ARABIC);
     assert.match(date, /2026/);
     assert.match(formatDateTime("2026-11-10T09:15:00.000Z"), /2026/);
+  });
+});
+
+describe("(S2-UNIFIED-06) admin rate limit — 429 RATE_LIMITED", () => {
+  it("is its own failure kind: a load offers a manual retry, a decision is never reloaded or retried automatically", () => {
+    assert.equal(classifyFailure({ code: "RATE_LIMITED" }), "rate_limited");
+    assert.equal(offersRetry("rate_limited"), true); // a button the admin presses, never a loop
+    assert.equal(reloadsAfter("rate_limited"), false);
+  });
+
+  it("reads retryAfterSeconds only when it is a sane whole number of seconds", () => {
+    assert.equal(retryAfterOf({ details: { retryAfterSeconds: 42 } }), 42);
+    for (const bad of [0, -5, 1.5, 3601, "42", null, Number.NaN]) assert.equal(retryAfterOf({ details: { retryAfterSeconds: bad } }), null, String(bad));
+    assert.equal(retryAfterOf({ details: undefined }), null);
+    assert.equal(retryAfterOf({}), null);
+  });
+
+  it("(25) the Arabic message: the agreed sentence, with the wait when it is known", () => {
+    assert.equal(ADMIN_COPY.errors.rateLimited(null), "تم إرسال طلبات كثيرة خلال وقت قصير. يرجى المحاولة بعد قليل.");
+    assert.equal(ADMIN_COPY.errors.rateLimited(30), "تم إرسال طلبات كثيرة خلال وقت قصير. يرجى المحاولة بعد 30 ثانية.");
+    for (const text of [ADMIN_COPY.errors.rateLimited(null), ADMIN_COPY.errors.rateLimited(9)]) {
+      assert.match(text, ARABIC);
+      assert.doesNotMatch(text, LATIN_WORD);
+    }
   });
 });

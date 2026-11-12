@@ -1,5 +1,6 @@
 import { Router } from "express";
 
+import { createAdminRateLimiters, type AdminRateLimiters } from "../../middlewares/rate-limit.js";
 import { sendSuccess } from "../../utils/api-response.js";
 import { parseBody } from "../../utils/validation.js";
 import type { AuthMiddleware } from "../auth/auth.middleware.js";
@@ -19,9 +20,16 @@ import type { TeacherApprovalService } from "./teacher-approval.service.js";
  * the database on every request (Sprint 1 S-6), never from the client. State changes are POST only: there is no GET
  * that changes anything, and a GET on an action path is `404 NOT_FOUND`.
  */
-export function createAdminRouter(auth: AuthMiddleware, teachers: TeacherApprovalService): Router {
+export function createAdminRouter(
+  auth: AuthMiddleware,
+  teachers: TeacherApprovalService,
+  limits: AdminRateLimiters = createAdminRateLimiters(),
+): Router {
   const router = Router();
   router.use(auth.requireAuth, auth.requireRole("admin"), auth.requireApproved);
+  // Per-admin budgets (TA-D-12), AFTER the auth chain: anonymous, student and teacher requests are answered 401/403
+  // and never consume an admin's budget; the key is the validated admin id, never client input.
+  router.use(limits.read.middleware, limits.write.middleware);
 
   router.get("/teachers", async (req, res) => {
     const query = parseBody(listTeachersQuerySchema, { ...req.query });

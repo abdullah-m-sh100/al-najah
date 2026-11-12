@@ -7,7 +7,6 @@ import { useEffect, useId, useState } from "react";
 
 import { Alert, Button, ButtonLink, Card, Spinner } from "@/components/ui";
 import { useAuth } from "@/features/auth/components/auth-provider";
-import { getErrorMessage } from "@/features/auth/messages";
 import { isApiError } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
 
@@ -26,6 +25,7 @@ import {
   type ListQuery,
 } from "../teachers";
 import type { AdminTeacherSummary, TeacherListResponse } from "../types";
+import { adminErrorMessage } from "./error-message";
 import { TeacherStatusBadge } from "./status-badge";
 
 type Loaded = { key: string } & ({ kind: "ready"; data: TeacherListResponse } | { kind: "error"; message: string; failure: FailureKind });
@@ -51,7 +51,7 @@ export function TeacherListView() {
         if (controller.signal.aborted) return;
         if (reportApiError(error)) return; // 401 / blocked account: the provider redirects
         const failure = isApiError(error) ? classifyFailure(error) : "generic";
-        const message = isApiError(error) ? getErrorMessage(error) : getErrorMessage({ code: "INTERNAL_SERVER_ERROR" });
+        const message = adminErrorMessage(error);
         setLoaded({ key: requestKey, kind: "error", message, failure });
       });
     return () => controller.abort();

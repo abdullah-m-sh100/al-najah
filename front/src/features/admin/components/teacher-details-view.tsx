@@ -28,6 +28,7 @@ import {
 } from "../teachers";
 import type { AdminTeacherDetails } from "../types";
 import { ConfirmDialog } from "./confirm-dialog";
+import { adminErrorMessage } from "./error-message";
 import { TeacherStatusBadge } from "./status-badge";
 
 type Loaded = { key: string } & (
@@ -36,8 +37,6 @@ type Loaded = { key: string } & (
 );
 
 type Notice = { variant: "success" | "danger" | "info"; text: string };
-
-const genericMessage = () => getErrorMessage({ code: "INTERNAL_SERVER_ERROR" });
 
 /**
  * `/admin/teachers/details?id=<id>` — one teacher (contract §4.2) and the two decisions (§4.3, §4.4).
@@ -75,7 +74,7 @@ export function TeacherDetailsView() {
         if (controller.signal.aborted) return;
         if (reportApiError(error)) return;
         const failure = isApiError(error) ? classifyFailure(error) : "generic";
-        setLoaded({ key: requestKey, kind: "error", failure, message: isApiError(error) ? getErrorMessage(error) : genericMessage() });
+        setLoaded({ key: requestKey, kind: "error", failure, message: adminErrorMessage(error) });
       });
     return () => controller.abort();
   }, [id, validId, requestKey, reportApiError]);
@@ -122,13 +121,14 @@ export function TeacherDetailsView() {
       setDialog(null);
       setNotice({
         variant: failure === "conflict" ? "info" : "danger",
-        text: failure === "conflict" ? ADMIN_COPY.errors.conflict : isApiError(error) ? getErrorMessage(error) : genericMessage(),
+        text: failure === "conflict" ? ADMIN_COPY.errors.conflict : adminErrorMessage(error),
       });
       reload();
       return;
     }
-    // Network, forbidden, server error: stay in the dialog; the admin decides whether to try again.
-    setDialogError(isApiError(error) ? getErrorMessage(error) : genericMessage());
+    // Network, forbidden, rate limit, server error: stay in the dialog; the admin decides whether to try again
+    // (nothing is retried automatically).
+    setDialogError(adminErrorMessage(error));
   };
 
   const decide = async () => {

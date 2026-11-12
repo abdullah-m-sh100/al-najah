@@ -120,6 +120,8 @@ export type FailureKind =
   /** 401 / blocked account / not approved: the auth provider redirects or refreshes. */
   | "session"
   | "forbidden"
+  /** 429 RATE_LIMITED (TA-D-12): too many admin requests in a short time. Never retried automatically. */
+  | "rate_limited"
   | "network"
   | "generic";
 
@@ -141,6 +143,8 @@ export function classifyFailure(error: { code: ApiErrorCode }): FailureKind {
       return "session";
     case "FORBIDDEN":
       return "forbidden";
+    case "RATE_LIMITED":
+      return "rate_limited";
     case "NETWORK_ERROR":
       return "network";
     default:
@@ -152,7 +156,16 @@ export function classifyFailure(error: { code: ApiErrorCode }): FailureKind {
 export const reloadsAfter = (kind: FailureKind): boolean => kind === "conflict" || kind === "profile_missing" || kind === "not_found";
 
 /** A failed LOAD (GET) may be retried by the admin; a failed decision is never retried automatically. */
-export const offersRetry = (kind: FailureKind): boolean => kind === "network" || kind === "generic";
+export const offersRetry = (kind: FailureKind): boolean => kind === "network" || kind === "generic" || kind === "rate_limited";
+
+/**
+ * `details.retryAfterSeconds` of a `429`, if it is a sane whole number of seconds (1–3600); anything else is ignored,
+ * so a malformed or hostile value can never reach the screen.
+ */
+export function retryAfterOf(error: { details?: unknown }): number | null {
+  const value = (error.details as { retryAfterSeconds?: unknown } | undefined)?.retryAfterSeconds;
+  return typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= 3600 ? value : null;
+}
 
 // ----------------------------------------------------------------- dates
 

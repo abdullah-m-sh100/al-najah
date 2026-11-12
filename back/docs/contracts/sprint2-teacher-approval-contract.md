@@ -156,6 +156,7 @@ Response `200`, `message: "Teacher rejected"`, `data: { teacher }` (`status: "re
 | `NOT_FOUND` | 404 | No Sprint 1 teacher with this id; unknown route; GET on an action path |
 | **`TEACHER_STATUS_CONFLICT`** *(new)* | 409 | The teacher is not `pending_approval` (already decided, or lost a race). `details: { "status": "<current status>" }` |
 | **`TEACHER_PROFILE_MISSING`** *(new)* | 409 | The teacher has no `teacherProfiles` document. No decision is recorded; the problem is logged by id for an operator |
+| `RATE_LIMITED` | 429 | Per-admin budget exceeded (TA-D-12). `details: { "retryAfterSeconds": n }` and a `Retry-After` header; nothing changed |
 | `UNSUPPORTED_MEDIA_TYPE` | 415 | POST without JSON |
 | `PAYLOAD_TOO_LARGE` | 413 | Body over 16 kB |
 | `INTERNAL_SERVER_ERROR` | 500 | Unexpected (no internal detail returned) |
@@ -245,10 +246,11 @@ Plus one log line per decision: `admin.teachers.<approved|rejected> teacherId=�
 | TA-D-09 | Non-teacher, legacy and unknown ids are all `404 NOT_FOUND` |
 | TA-D-10 | Missing profile → `409 TEACHER_PROFILE_MISSING`, nothing written |
 | TA-D-11 | Rejection revokes sessions after the decision (not atomic); `requireAuth` is the guarantee |
+| TA-D-12 | (S2-UNIFIED-06) Per-admin rate limits, mounted after the auth chain and keyed by the validated admin id: reads (GET/HEAD) 120 per minute, decisions (POST approve/reject) 10 per minute, separate budgets; `429 RATE_LIMITED` + `Retry-After`. In memory, per process (OD-05: a shared store is required for multi-instance production). Details: `docs/sprint2-admin-security.md` |
 
 ## 14. Open points
 
 - **OD-08** (gate G-C): re-application or re-opening of rejected teachers, and whether the reason is always user-visible — the default applies (no re-open, reason visible, Arabic).
 - Suspension / reinstatement of approved teachers: not built.
-- No rate limit on the admin routes (they require an admin session); revisit with OD-05 before production.
+- Admin rate limits exist since TA-D-12 (in memory, per process); a shared store for multi-instance production remains open (OD-05).
 - Decision history (more than the latest decision) needs an audit collection.

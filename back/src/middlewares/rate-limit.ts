@@ -192,3 +192,29 @@ export function createAuthRateLimiters(now?: () => number) {
 }
 
 export type AuthRateLimiters = ReturnType<typeof createAuthRateLimiters>;
+
+/**
+ * Key by the AUTHENTICATED admin (S2-UNIFIED-06, teacher-approval contract TA-D-12): the id comes from the session that
+ * `requireAuth` validated against the database, never from a header, a parameter or the body. Without `req.auth` the
+ * request is not limited here — it cannot reach this point, because the limiter is mounted after the auth chain.
+ */
+export const authenticatedUserKey = (req: Request): string | null => {
+  const id = req.auth?.user._id;
+  return id ? `user:${id.toString()}` : null;
+};
+
+/**
+ * Admin API budgets, per authenticated admin, in memory (per process; reset on restart; NOT shared between
+ * instances — a multi-instance production needs a shared store, OD-05). Reads and decisions have separate budgets.
+ */
+export function createAdminRateLimiters(now?: () => number) {
+  const clock = now ? { now } : {};
+  return {
+    /** List and details: 120 per minute per admin (normal browsing and pagination stay far below). */
+    read: createRateLimiter({ name: "admin-read", windowMs: MINUTE, max: 120, key: authenticatedUserKey, methods: ["GET", "HEAD"], ...clock }),
+    /** Approve / reject: 10 per minute per admin. Every attempt counts, whatever its outcome. */
+    write: createRateLimiter({ name: "admin-write", windowMs: MINUTE, max: 10, key: authenticatedUserKey, methods: ["POST"], ...clock }),
+  };
+}
+
+export type AdminRateLimiters = ReturnType<typeof createAdminRateLimiters>;

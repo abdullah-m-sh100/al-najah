@@ -4,6 +4,7 @@ _Contract: Sprint 1 Auth Contract v0.4 (not edited) · branch `development`_
 
 | Pass | Summary |
 | --- | --- |
+| **S2-UNIFIED-06 (2026-11-12)** | **Admin security controls** (`sprint2-admin-security.md`, contract TA-D-12): per-admin rate limits on the admin API (reads 120/min, decisions 10/min, after the auth chain, `429` + `Retry-After`); last-admin invariant audited and locked by tests (no operation can remove or demote an admin); password policy and MFA decisions documented and deferred; frontend Arabic 429 message, no automatic retry. Backend **1281/1281**, Frontend **95/95**, Chromium E2E **73/73**, HTTP smoke 14/14. `alnajah_dev` read only, decision fingerprint unchanged. |
 | **S2-UNIFIED-05 (2026-11-12)** | **Real approval verified on local development** (§12): the owner approved the real pending teacher in the admin UI with explicit consent; read-only checks show it `approved`, decided by the existing admin, and the teacher reaches `/teacher`. API/UI field consistency confirmed (`emailVerified` boolean vs never-returned `emailVerification`). Two accessibility defects fixed. Backend **1264/1264**, Frontend **92/92**, isolated Chromium E2E **71/71**, HTTP smoke 14/14. Frontend committed locally (`feat(admin): implement teacher management interface`). Sprint 2 not closed (notifications, OD-09b). |
 | **S2-UNIFIED-04 (2026-11-11)** | Test-isolation fix committed as `54141d7`, teacher-approval backend as `2956f5a` (§11.1). **Admin teacher-management UI** (`/admin/teachers`, `/admin/teachers/details?id=`; `sprint2-frontend-teacher-management.md`). Backend **1264/1264** with the unchanged local `.env`; Frontend **92/92**; typecheck/lint/build ✅; real Chromium E2E **69/69** on an isolated stack (`alnajah_test`); HTTP smoke 14/14. `alnajah_dev` decision fingerprint unchanged; the real teacher was not decided. Frontend not committed. |
 | **S2-UNIFIED-03 (2026-11-11)** | **Teacher approval API** (§10, contract `contracts/sprint2-teacher-approval-contract.md`): `GET /admin/teachers`, `GET /admin/teachers/:id`, `POST /admin/teachers/:id/approve`, `POST /admin/teachers/:id/reject`, admin-only, one conditional atomic update per decision, sessions revoked on rejection. No schema change, no new index, no new dependency, no Frontend change. Backend typecheck ✅, build ✅, **+35 tests**; with the test-isolation fix `54141d7` (§10.8) the full suite is **1264/1264** with the owner's unchanged `.env`. Frontend typecheck ✅, lint ✅, **72/72**, build ✅. Compiled-API HTTP smoke on `alnajah_test` **14/14**. `alnajah_dev` read only (the owner's first admin and one pending teacher are there, untouched). Committed as `feat(admin): implement teacher approval backend` (S2-UNIFIED-04). |
@@ -250,7 +251,7 @@ Every field the screens show comes from an authorized response of contract §4: 
 | Step | Result |
 | --- | --- |
 | Before: read-only check | local `127.0.0.1:27017`, `alnajah_dev`, no credentials; 1 admin `approved`, 1 teacher `pending_approval` (email verified, phone, `schemaVersion` 1, exactly 1 profile), 0 orphan profiles, 14 indexes |
-| Authorization | Owner's explicit answer to "هل توافق على اعتماد حساب المعلم الحقيقي الموجود في alnajah_dev؟": **approved**, owner performs it in the UI. Claude sent no request and changed nothing |
+| Authorization | Owner's explicit answer to "هل توافق على اعتماد حساب المعلم الحقيقي الموجود في `alnajah_dev` ؟": **approved**, owner performs it in the UI. Claude sent no request and changed nothing |
 | Admin UI review + approval (owner, manual) | Reported by the owner: list, details and dialogs as specified; approval confirmed once; success message shown |
 | First read-only check (right after the answer) | Still `pending_approval` — the approval had not been carried out yet at that moment; reported as not verified, nothing assumed |
 | Teacher access (owner, manual) | Reported by the owner: teacher logs in, lands on `/teacher` with "تم اعتماد حسابك", no longer sent to the pending screen |
@@ -286,3 +287,23 @@ The frontend teacher-management work is committed locally as `feat(admin): imple
 | Other open decisions | OD-08 (re-open / re-apply), suspension and reinstatement, decision history |
 
 Sprint 2 is **not closed**: notifications and the OD-09b admin controls remain in its scope.
+
+## 13. S2-UNIFIED-06 — admin security controls
+
+Full decisions and evidence: `sprint2-admin-security.md`.
+
+| Control | State |
+| --- | --- |
+| Admin API rate limits (TA-D-12): 120 reads / 10 decisions per minute per admin, separate budgets, after `requireAuth → requireRole("admin") → requireApproved`, `429 RATE_LIMITED` + `Retry-After` | IMPLEMENTED · TESTED |
+| Last-admin invariant: no reachable operation deletes, demotes, suspends or re-statuses an admin (route scan, immutable `role`, admin id → 404) | IMPLEMENTED by absence · TESTED |
+| Existing admin's password: no forced change (chosen personally through the hidden-prompt CLI) | DOCUMENTED |
+| Forced change for temporary / reset credentials | DEFERRED (needs reset and recovery) |
+| Admin MFA (TOTP, recovery codes, enrollment, challenge, device replacement) | DEFERRED · PRODUCTION BLOCKER |
+| Shared rate-limit store for multi-instance production (OD-05) | DEFERRED · PRODUCTION BLOCKER |
+| Frontend: Arabic 429 message with the wait, manual retry on loads only, never on decisions | IMPLEMENTED · TESTED |
+
+**Results.** Backend typecheck ✅, build ✅, **1281/1281** (+17 `admin-security.test.ts`) with the owner's unchanged `.env`. Frontend typecheck ✅, lint ✅, **95/95** (+3), build ✅. Isolated Chromium E2E **73/73** (+2 for 429) against the real limiters on `alnajah_test`. HTTP smoke 14/14. Mutation checks: 3/3 caught.
+
+**Correction.** The full-suite run exposed that a sentence added to §12.3 in `fda2c26` placed an Arabic question mark directly after a database name, which the R-DB6 identifier scan (`db-safety.test.ts`) rejects; that test had not been re-run after the documentation was written. Fixed here (the name is now code-formatted and separated).
+
+**Database safety.** `alnajah_dev` read only throughout; the decision fingerprint (roles, statuses, reasons, decision dates and actors, emails, password hashes) was `2ad7ee9ed73507e0` before and after: 1 admin `approved`, 1 teacher `approved`. No user, session, password or index was changed.
