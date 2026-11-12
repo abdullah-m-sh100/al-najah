@@ -137,8 +137,10 @@ export async function planIndexes(db: InspectableDb, definitions: readonly Colle
   }
 
   // Data checks apply to `users` only (duplicate or missing emails would make the unique index impossible,
-  // legacy-looking data needs the owner's review). Whatever is not "info" stops execution.
-  if (present.has("users")) {
+  // legacy-looking data needs the owner's review). Whatever is not "info" stops execution. They are about the users
+  // indexes, so they run only when this plan contains them: a plan for another collection (e.g. `--scope groups`)
+  // is not blocked by findings about user data it does not index (S3-UNIFIED-02).
+  if (present.has("users") && definitions.some((definition) => definition.collection === "users")) {
     const inspection = await inspectUsersCollection(db);
     for (const finding of inspection.findings) {
       if (finding.severity !== "info" && !IGNORED_FINDINGS.test(finding.code)) {

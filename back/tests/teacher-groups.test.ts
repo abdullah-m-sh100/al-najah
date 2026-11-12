@@ -264,6 +264,18 @@ describe.skipIf(!reachable)("teacher groups API on alnajah_test", () => {
     ]);
   });
 
+  it("a groups-only index plan is NOT blocked by findings about user data (users exist), while the auth plan still inspects users", async () => {
+    // Real accounts exist (the teacher fixture carries schemaVersion 1): the Sprint 1 users inspection reports it.
+    await mongoose.connection.collection("groups").drop().catch(() => undefined);
+    const groupsPlan = await planIndexes(readOnlyFromConnection(mongoose.connection), GROUP_INDEX_DEFINITIONS);
+    expect(groupsPlan.blockers).toEqual([]);
+    expect(groupsPlan.canExecute).toBe(true);
+    expect(groupsPlan.counts).toEqual({ exists: 0, missing: 2, conflict: 0 });
+    const authPlan = await planIndexes(readOnlyFromConnection(mongoose.connection));
+    expect(authPlan.blockers.some((b) => b.startsWith("users inspection"))).toBe(true); // unchanged Sprint 1 behaviour
+    await Group.createIndexes();
+  });
+
   it("(21) 25 concurrent creations by one teacher → 25 groups, 25 distinct valid codes", async () => {
     const results = await Promise.all(Array.from({ length: 19 }, (_, i) => h.post(BASE, teacher.token, { name: `مجموعة ${i}` })));
     const second = await signedIn(h, "teacher");
