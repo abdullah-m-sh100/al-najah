@@ -4,6 +4,8 @@ _Contract: `contracts/sprint3-groups-membership-contract.md` (v0.1) · branch `d
 
 | Pass | Summary |
 | --- | --- |
+| **Sprint 3 completion — Phase 0 (2026-11-13)** | Owner decisions **OD-S3-01 … 12 OWNER APPROVED**; binding design contract §P + `sprint3-student-implementation-plan.md` (adult-only local MVP, `STUDENT_REGISTRATION_ENABLED` default off, minor paths closed at the API, memberships model, limits, notifications, indexes). Legal review **PENDING**. Implementation: IMPLEMENTATION PENDING (phases 1–8). |
+| **S3-UNIFIED-03 (2026-11-12)** | Checkpoints **`02b3400`** (`fix(db): isolate group index readiness checks`) and **`885ef2c`** (`feat(groups): implement teacher groups frontend`). **Student registration & membership architecture** written as a proposal (contract §O: lifecycle, membership model, code security, authorization, concurrency, privacy/minors options, endpoints, decision matrix OD-S3-01 … 12). **No student code.** Student implementation: **PENDING OWNER DECISION**. Backend 1331/1331, Frontend 113/113, Chromium 43/43, HTTP 11/11 + 14/14. `alnajah_dev` read only (groups: 0 documents, 2 indexes). The §O proposal is **not committed** (for owner review). |
 | **S3-UNIFIED-02 (2026-11-12)** | Backend checkpoint **`e160a22`** (`feat(groups): implement teacher groups backend`). **Teacher groups UI** (`sprint3-frontend-teacher-groups.md`): `/teacher/groups`, `/teacher/groups/new`, `/teacher/groups/details?id=`, teacher nav and home actions. **Defect fixed:** the index planner applied the users-data inspection to every plan, so `--scope groups` was blocked once real users existed; it now runs only for plans containing `users` (auth scope unchanged). **Owner-approved:** the two group indexes created in `alnajah_dev` (empty `groups`, no document; users and auth indexes unchanged). Backend **1331/1331**, Frontend **113/113**, Chromium **43/43**, HTTP groups 11/11, admin 14/14. Committed in S3-UNIFIED-03: planner fix `02b3400` (`fix(db): isolate group index readiness checks`), frontend `feat(groups): implement teacher groups frontend`. |
 | **S3-UNIFIED-01 (2026-11-12)** | **Teacher groups backend** (contract §A, §B, §G, §I, §J): `POST /api/v1/teacher/groups`, `GET /api/v1/teacher/groups`, `GET /api/v1/teacher/groups/:id`; secure 8-symbol invitation codes (40 bits, crypto, unique index, bounded retry on code collisions only); owner-scoped queries; per-teacher rate limits; index guard (`503` until `code_1` exists). Student identity, registration and membership: **contract only**. Backend **1330/1330** (+23), Frontend **98/98** (unchanged), groups HTTP smoke on the compiled API **11/11**, admin HTTP smoke 14/14. `alnajah_dev`: read only — no `groups` collection, no index created. Committed in S3-UNIFIED-02 as `feat(groups): implement teacher groups backend`. |
 
@@ -64,3 +66,20 @@ Requirements: contract §M. Prerequisite for using it on `alnajah_dev`: the owne
 - **Planner defect (fixed; committed as `02b3400` in S3-UNIFIED-03):** `planIndexes` ran the Sprint 1 users-data inspection whenever `users` existed — designed for the first migration of an empty `users` — so with real accounts present (`SCHEMA_VERSION_PRESENT`, `LEGACY_DATA_PRESENT` findings) even `--scope groups` reported blockers and would have created nothing. The inspection now runs only when the plan includes `users` indexes; the auth plan is unchanged (test + mutation check in `tests/teacher-groups.test.ts`). `admin:create` is unaffected (it reads missing/conflicting indexes, not blockers).
 - **Development indexes (owner-approved, executed once):** preview (2 missing, 0 conflicts, no blockers) → `npm run db:ensure-indexes -- --scope groups --execute --confirm-database alnajah_dev` → created `groups.code_1` (unique) and `groups.teacherId_1_createdAt_-1__id_-1`; MongoDB created the empty `groups` collection with them. After, read-only: `groups` 0 documents, indexes `_id_`, `code_1` (unique), `teacherId_1_createdAt_-1__id_-1`; users fingerprint `ac83f7a78de91f9d` unchanged; auth plan 10/10 present; no index dropped. No group was created.
 - **Live local group creation:** possible from the owner's UI (the running API sees the index on its next attempt); not performed by the agent.
+
+## 7. S3-UNIFIED-03 — checkpoints and student architecture
+
+- **Commits:** `02b3400` (planner fix + regression test), `885ef2c` (teacher groups frontend + Sprint 3 docs).
+- **Proposal:** contract §O (was PROPOSED; decided by the owner on 2026-11-13 — binding design §P). Nothing implemented in S3-UNIFIED-03.
+
+### Dependency map for the student milestones
+
+| Step | Needs | Delivers |
+| --- | --- | --- |
+| Owner Decision Gate | — | decisions OD-S3-01 … 12 — **OWNER APPROVED 2026-11-13** |
+| S3-UNIFIED-04 Student registration backend | OD-S3-01, -02, -03, -11 | `pendingRegistrations.role` += student, student completion with group code, pending membership, `memberships` model + indexes (test DB) |
+| S3-UNIFIED-05 Membership decisions backend | -04, -05, -07, -09, -12 | teacher queue, approve/reject/remove, student join/leave, rate limits |
+| S3-UNIFIED-06 Student and teacher membership UI | 04, 05 | registration with code, student groups, teacher requests screens |
+| Development indexes for `memberships` | owner approval | `db:ensure-indexes --scope` extension, executed only after approval |
+| Notifications | -08, OD-03 for production | membership decision emails (local outbox in development) |
+| Group content (Sprint 4) | approved memberships | lessons, files, quizzes — out of Sprint 3 |
