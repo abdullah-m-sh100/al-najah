@@ -1,0 +1,46 @@
+# Isolated end-to-end suites (Sprint 3)
+
+Two suites for adult student registration and group memberships. They exercise the **real compiled API** (HTTP) and the **real production frontend in Chrome** (browser) against a **test database only**.
+
+| File | What it checks |
+| --- | --- |
+| `student-membership.http.mjs` | registration gate and age paths, adult registration, verification email in the isolated outbox, `503` before the student indexes, `db:ensure-indexes --scope memberships --execute` on the test database, generic code errors, teacher queue (masked email), foreign-teacher / admin / anonymous access, concurrent approvals, decision emails, re-request cooldown, leave, teacher removal, code-attempt limit, Sprint 1/2/groups regressions |
+| `student-membership.browser.mjs` | the same lifecycle through the UI: gate, age choice (minors get no form), registration, completion (double submit, network failure without retry), student dashboard, teacher review / approve / reject / remove dialogs (keyboard, Escape, focus), leave, role guards, foreign group, 320–1440 px, RTL / Arabic / Cairo, focus ring, no page exception |
+
+## Safety rules (built in, not optional)
+
+- **Test database only.** The database name must end in `_test` (default `mongodb://127.0.0.1:27017/alnajah_test`, override with `E2E_MONGODB_URI`). Anything else (for example `alnajah_dev`) is refused before connecting. The suites **empty** the test collections they use.
+- **Never your `.env` and never `back/.local-mail`.** The API is a copy of `back/dist` in a fresh temporary folder, started with no `.env`, and writes its own temporary outbox. `node_modules` is linked, not copied. The link and the copy are removed at the end; the link target is never deleted.
+- **Never your development servers.** Ports 3100 and 4100 must be free; the browser blocks every request to `localhost:3000` and `localhost:4000` and reports how many it saw (expected: 0).
+- **No fixed credentials.** Each run generates a random password. Verification tokens are read from the temporary outbox and never printed.
+- `STUDENT_REGISTRATION_ENABLED=true` is set **only in the environment of the temporary API process**.
+- No dependency is installed. The suites use `mongoose` and `argon2` from `back/node_modules`, Node's built-in `fetch` and `WebSocket` (Node 22+), and a locally installed Chrome (`E2E_CHROME_PATH` to override).
+
+## Run
+
+From the repository root, with MongoDB running locally and **no** other process on 3100 or 4100. Do not run them while `npm test` runs in `back/`, because both empty `alnajah_test`.
+
+```sh
+# HTTP suite
+(cd back && npm run build)
+node e2e/student-membership.http.mjs
+
+# Browser suite (the frontend must be built for the isolated API)
+(cd front && NEXT_PUBLIC_API_BASE_URL=http://localhost:4100/api/v1 npm run build)
+node e2e/student-membership.browser.mjs            # screenshots go to a temporary folder
+node e2e/student-membership.browser.mjs ./shots    # or to a folder of your choice (do not commit it)
+
+# Afterwards, if you use `next start` locally, rebuild the frontend with your normal settings:
+(cd front && npm run build)
+```
+
+The exit code is `0` only when every check passed. The last line prints `N/N checks passed`.
+
+## Not included
+
+The older Sprint 1–3 browser suites:
+- teacher registration (59 checks);
+- admin (80);
+- teacher groups (43).
+
+They are still kept outside the repository as one-off verification scripts. Their results are recorded in `back/docs/sprint2-final-verification.md`, `back/docs/sprint3-frontend-teacher-groups.md` and `back/docs/sprint3-final-verification.md`. They are **not** reproducible from this repository yet.
