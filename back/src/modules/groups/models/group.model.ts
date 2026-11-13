@@ -13,11 +13,19 @@ import { GROUP_INDEXES } from "../group-indexes.js";
  * `teacherId`, `code` and `schemaVersion` are immutable. The indexing policy is the Sprint 1 one: Mongoose builds
  * indexes only under NODE_ENV=test; elsewhere they come from `db:ensure-indexes --scope groups` (owner-approved).
  */
+/** One reserved place among the group's approved memberships (contract §P.8; managed by `memberships/group-seats.ts`). */
+export interface GroupSeat {
+  membershipId: Types.ObjectId;
+  reservedAt: Date;
+}
+
 export interface GroupRecord {
   teacherId: Types.ObjectId;
   name: string;
   description: string | null;
   code: string;
+  /** ≤ 200 seats, never returned by any mapper. Absent on groups created before the capacity rule (= no seat). */
+  seats: GroupSeat[];
   schemaVersion: number;
   createdAt: Date;
   updatedAt: Date;
@@ -33,6 +41,10 @@ const groupSchema = new Schema<GroupRecord>(
       required: true,
       immutable: true,
       validate: { validator: isGroupCode, message: "code is not a valid group code" },
+    },
+    seats: {
+      type: [new Schema<GroupSeat>({ membershipId: { type: Schema.Types.ObjectId, required: true }, reservedAt: { type: Date, required: true } }, { _id: false })],
+      default: [],
     },
     schemaVersion: { type: Number, required: true, default: GROUP_SCHEMA_VERSION, immutable: true, min: 1 },
   },

@@ -9,7 +9,9 @@ import {
   classifyMembershipFailure,
   formatMembershipDate,
   formatWait,
+  GROUP_MAX_APPROVED,
   groupByStatus,
+  isGroupFull,
   isMembershipId,
   MEMBERSHIP_PAGE_SIZE,
   MEMBERSHIP_ROUTES,
@@ -130,6 +132,17 @@ describe("errors", () => {
     assert.equal(formatWait(3 * 3600), "3 ساعات");
     assert.equal(formatWait(10), "دقيقة");
     assert.match(formatMembershipDate("2026-11-13T09:00:00.000Z"), /2026/);
+  });
+});
+
+describe("group capacity (contract §P.8)", () => {
+  it("200 approved students per group; full at 200; the capacity error reloads the list", () => {
+    assert.equal(GROUP_MAX_APPROVED, 200);
+    assert.equal(isGroupFull({ approved: 199, max: 200 }), false);
+    assert.equal(isGroupFull({ approved: 200, max: 200 }), true);
+    assert.equal(classifyMembershipFailure({ code: "GROUP_CAPACITY_REACHED" }), "capacity");
+    assert.equal(needsRefresh("capacity"), true);
+    assert.equal(MEMBERSHIP_COPY.teacher.capacity(37, 200), "الطلاب المقبولون: 37 من 200");
   });
 });
 

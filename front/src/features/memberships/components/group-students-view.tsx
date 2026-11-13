@@ -19,6 +19,7 @@ import {
   checkRejectionReason,
   classifyMembershipFailure,
   formatMembershipDate,
+  isGroupFull,
   MEMBERSHIP_STATUSES,
   needsRefresh,
   offersReadRetry,
@@ -129,7 +130,7 @@ export function GroupStudentsView() {
       }
       const kind = isApiError(error) ? classifyMembershipFailure(error) : "generic";
       if (needsRefresh(kind)) {
-        setNotice({ tone: "info", text: kind === "conflict" ? T.conflict : T.vanished });
+        setNotice({ tone: "info", text: kind === "conflict" ? T.conflict : kind === "capacity" ? T.capacityReached : T.vanished });
         setAction(null);
         setReloads((n) => n + 1);
       } else if (kind === "validation" && action.kind === "reject") {
@@ -220,6 +221,7 @@ export function GroupStudentsView() {
 
       {current?.kind === "ready" && (
         <>
+          <CapacityMeter approved={current.data.capacity.approved} max={current.data.capacity.max} />
           <p className="text-sm text-muted">{T.total(current.data.pagination.total)}</p>
           {current.data.memberships.length === 0 ? (
             <Card>
@@ -229,7 +231,7 @@ export function GroupStudentsView() {
             <ul className="grid gap-4 md:grid-cols-2" aria-label={T.tabs[tab]}>
               {current.data.memberships.map((membership) => (
                 <li key={membership.id}>
-                  <MembershipCard membership={membership} disabled={busy} onAction={open} />
+                  <MembershipCard membership={membership} disabled={busy} full={isGroupFull(current.data.capacity)} onAction={open} />
                 </li>
               ))}
             </ul>
@@ -284,7 +286,36 @@ export function GroupStudentsView() {
   );
 }
 
-function MembershipCard({ membership, disabled, onAction }: { membership: TeacherMembership; disabled: boolean; onAction: (kind: Action["kind"], m: TeacherMembership) => void }) {
+/** The real approved count out of the limit; the text always says it (the bar is decoration). */
+function CapacityMeter({ approved, max }: { approved: number; max: number }) {
+  const full = approved >= max;
+  return (
+    <Card className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-base font-bold text-primary">{T.capacityLabel}</h2>
+        <p className="font-semibold" data-testid="group-capacity">
+          {T.capacity(approved, max)}
+        </p>
+      </div>
+      <div aria-hidden="true" className="h-2 w-full overflow-hidden rounded-full bg-background">
+        <div className={cn("h-full rounded-full", full ? "bg-danger" : "bg-accent")} style={{ width: `${Math.min(100, (approved / max) * 100)}%` }} />
+      </div>
+      {full && <p className="text-sm leading-7 text-danger">{T.full}</p>}
+    </Card>
+  );
+}
+
+function MembershipCard({
+  membership,
+  disabled,
+  full,
+  onAction,
+}: {
+  membership: TeacherMembership;
+  disabled: boolean;
+  full: boolean;
+  onAction: (kind: Action["kind"], m: TeacherMembership) => void;
+}) {
   return (
     <Card className="flex h-full flex-col gap-3">
       <div className="flex flex-wrap items-start justify-between gap-2">
@@ -326,7 +357,7 @@ function MembershipCard({ membership, disabled, onAction }: { membership: Teache
         <div className={cn("mt-auto flex flex-wrap gap-2 pt-2")}>
           {membership.status === "pending" && (
             <>
-              <Button size="sm" className="min-h-11" disabled={disabled} onClick={() => onAction("approve", membership)}>
+              <Button size="sm" className="min-h-11" disabled={disabled || full} title={full ? T.full : undefined} onClick={() => onAction("approve", membership)}>
                 {T.approve}
               </Button>
               <Button size="sm" variant="outline" className="min-h-11" disabled={disabled} onClick={() => onAction("reject", membership)}>

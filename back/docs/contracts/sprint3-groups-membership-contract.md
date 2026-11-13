@@ -365,8 +365,8 @@ Approval of a policy is **not** authorisation to open minor registration, to ena
 | `GET /student/memberships?status=&page=&pageSize=` | approved student | status optional | `200 { memberships, pagination }` | 400, 401, 403, 429 |
 | `POST /student/memberships` | approved student | `{ groupCode }` | `201` new · `200` existing pending/approved or accepted re-request | 400 `INVALID_GROUP_CODE`, 409 `MEMBERSHIP_REAPPLICATION_TOO_EARLY` / `MEMBERSHIP_REJOIN_NOT_ALLOWED` / `STUDENT_PROFILE_MISSING`, 429, 503 |
 | `POST /student/memberships/:id/leave` | approved student | `{}` | `200 { membership }` | 404, 409 `MEMBERSHIP_STATUS_CONFLICT` |
-| `GET /teacher/groups/:id/memberships?status=&page=&pageSize=` | owning teacher | status default `pending` | `200 { memberships, pagination }` | 400, 404 (missing or foreign group) |
-| `POST /teacher/memberships/:id/approve` | owning teacher | `{}` | `200 { membership }` | 404, 409 |
+| `GET /teacher/groups/:id/memberships?status=&page=&pageSize=` | owning teacher | status default `pending` | `200 { memberships, pagination, capacity: { approved, max } }` | 400, 404 (missing or foreign group) |
+| `POST /teacher/memberships/:id/approve` | owning teacher | `{}` | `200 { membership }` | 404, 409 (`MEMBERSHIP_STATUS_CONFLICT`, `GROUP_CAPACITY_REACHED`) |
 | `POST /teacher/memberships/:id/reject` | owning teacher | `{ reason?: string \| null }` | `200 { membership }` | 400, 404, 409 |
 | `POST /teacher/memberships/:id/remove` | owning teacher | `{}` | `200 { membership }` | 404, 409 |
 
@@ -381,13 +381,34 @@ Conventions: Sprint 1 envelopes and field-issue codes; strict bodies (`studentId
 
 ### P.5 New error codes (each with Arabic Frontend text)
 
-`STUDENT_REGISTRATION_UNAVAILABLE` (403) · `INVALID_GROUP_CODE` (400) · `MEMBERSHIP_STATUS_CONFLICT` (409, `details.status`) · `MEMBERSHIP_REAPPLICATION_TOO_EARLY` (409, `details.retryAfterSeconds`, `details.availableAt`) · `MEMBERSHIP_REJOIN_NOT_ALLOWED` (409) · `STUDENT_PROFILE_MISSING` (409). Existing codes are reused for everything else (`SERVICE_UNAVAILABLE` for index readiness, `RATE_LIMITED`, `NOT_FOUND`, …).
+`STUDENT_REGISTRATION_UNAVAILABLE` (403) · `GROUP_CAPACITY_REACHED` (409, `details.max`, §P.8) · `INVALID_GROUP_CODE` (400) · `MEMBERSHIP_STATUS_CONFLICT` (409, `details.status`) · `MEMBERSHIP_REAPPLICATION_TOO_EARLY` (409, `details.retryAfterSeconds`, `details.availableAt`) · `MEMBERSHIP_REJOIN_NOT_ALLOWED` (409) · `STUDENT_PROFILE_MISSING` (409). Existing codes are reused for everything else (`SERVICE_UNAVAILABLE` for index readiness, `RATE_LIMITED`, `NOT_FOUND`, …).
 
 ### P.6 Implementation notes (2026-11-13)
 
 - The group-creation limiter (G-D-07, 20/h) now applies to `POST /teacher/groups` only; membership decisions have their own budget (60/min per teacher), student writes 30/h, student reads 120/min.
 - Safe defaults for undecided cases: `docs/sprint3-final-verification.md` §2.
 - Development database: the four indexes of §J are **not** created in `alnajah_dev`; the exact plan awaits the owner (final verification §7).
+
+### P.8 Group capacity — 200 approved students per group (owner requirement S3-GROUP-CAPACITY-200, 2026-11-13) — IMPLEMENTED · TESTED
+
+**G-D-10.** A group holds at most **200 approved memberships**. Pending, rejected and removed memberships do not count. Other groups are independent.
+
+| Aspect | Rule |
+| --- | --- |
+| Mechanism | `groups.seats`: a bounded array (≤ 200) of `{ membershipId, reservedAt }`, never returned by any API. Approval = (1) reserve a seat with ONE conditional update that matches only while position 200 is empty, then (2) the conditional `pending → approved` update. Single-document atomicity, no transaction. |
+| Concurrency | of any number of simultaneous approvals at most `200 − approved` succeed; the others → `409 GROUP_CAPACITY_REACHED` (`details.max: 200`); the same membership approved twice uses one seat |
+| Release | leaving (student) and removal (teacher) pull the seat right after the membership update |
+| Failure recovery | approval update fails → the seat is released unless the membership is approved; a failed release / crash leaves a **stale** seat — the limit becomes stricter, never higher. Stale seats (membership not approved, older than 10 minutes) are reclaimed automatically when a group looks full; the pull is conditional on `reservedAt`, so a seat refreshed meanwhile is kept |
+| Teacher UI | the students page shows "الطلاب المقبولون: X من 200" (the real count of approved memberships), a bar, a "full" notice, and disables "قبول" when full; the server decides in every case |
+| Schema / indexes | new optional field `groups.seats` (absent on older groups = no seat; no migration). **No new index**: every seat operation targets one group by `_id` |
+| Notifications | no email for a refused (`409`) approval |
+
+### P.9 Owner decisions recorded 2026-11-13 (S3-FINAL-CLOSURE)
+
+- **Development indexes (§J, `--scope memberships`): NOT authorized** ("لا أأذن الآن"). Nothing was created in `alnajah_dev`.
+- **Safe defaults of `docs/sprint3-final-verification.md` §2: NOT accepted yet** ("لا أقبلها الآن"); they stay implemented as SAFE DEFAULTS pending a decision.
+- **Re-request after a voluntary departure:** recorded as the owner's restrictive policy — 24-hour wait, a new `pending` request, teacher approval required, no automatic access.
+- **New mandatory requirement:** 200 approved students per group (§P.8). Sprint 3 closure is postponed until the owner approves the closure assumptions.
 
 ### P.7 Not in Sprint 3
 

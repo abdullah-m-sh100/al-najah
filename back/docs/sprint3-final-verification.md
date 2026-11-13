@@ -2,7 +2,7 @@
 
 _Date: 2026-11-13 · branch `development` · contract `contracts/sprint3-groups-membership-contract.md` v0.2 (§P binding) · plan `sprint3-student-implementation-plan.md`._
 
-**Status: READY FOR ADULT-ONLY LOCAL CLOSURE, PENDING OWNER APPROVAL.** Minor registration: **DEFERRED / BLOCKED** (disabled at the API). Not production-ready (§9).
+**Status: READY FOR ADULT-ONLY LOCAL CLOSURE, PENDING OWNER APPROVAL** (re-confirmed 2026-11-13 after S3-FINAL-CLOSURE and S3-GROUP-CAPACITY-200; the owner postponed closure). Minor registration: **DEFERRED / BLOCKED** (disabled at the API). Not production-ready (§9).
 
 Labels: **IMPLEMENTED** (code) · **TESTED** (automated evidence below) · **DEFERRED** · **BLOCKED** · **PROPOSED**.
 
@@ -25,6 +25,7 @@ Labels: **IMPLEMENTED** (code) · **TESTED** (automated evidence below) · **DEF
 | Guardian consent, age assurance, minor accounts | **DEFERRED / BLOCKED** (architecture only, plan §10) | — |
 | Group content and its authorization middleware | DEFERRED (Sprint 4; rule documented, plan §6) | — |
 | Group archive / code regeneration | DEFERRED (OD-S3-06) | — |
+| **Capacity: 200 approved students per group** (seats in the group document, compensation, stale-seat reclaim, "X من 200" in the teacher UI) | IMPLEMENTED · TESTED (§11) | `memberships/group-seats.ts`, `group-students-view.tsx` |
 
 Deviations from the proposed contract, all documented in §P: `GET /auth/student/registration-status` added (so the UI follows the server gate); the student completion response carries `membershipStatus`; join returns `outcome`; the group-creation limiter now applies to `POST /teacher/groups` only (it previously counted every teacher POST, which would have charged membership decisions to the group budget).
 
@@ -32,12 +33,14 @@ Deviations from the proposed contract, all documented in §P: `GET /auth/student
 
 | Case | Default | Why |
 | --- | --- | --- |
-| Re-request after a student **left** | allowed after 24 h, back to `pending` (teacher approval required again) | never grants access by itself; mirrors OD-S3-05 |
+| Re-request after a student **left** | allowed after 24 h, back to `pending` (teacher approval required again) | **recorded as the owner's policy (2026-11-13)**: no automatic access |
 | Group whose teacher is no longer `approved` | its code answers `INVALID_GROUP_CODE` (no new requests) | fail closed, no disclosure |
 | Student account without a profile | cannot join (`409 STUDENT_PROFILE_MISSING`) | no age record → no access request |
 | Notification to a student whose account is not `approved` | skipped (logged by ids) | no mail to a suspended account |
 | Teacher view of approved students | masked email as for pending | data minimisation (OD-S3-04 extended) |
 | Latest request decides the role of a pending email challenge | a teacher request after a student one (or vice versa) replaces the token and the role | same model as Sprint 1 resend |
+
+**Owner answer (2026-11-13): "لا أقبلها الآن"** — the five defaults above (all rows except the departure policy) remain implemented as SAFE DEFAULTS, **not owner-approved**. This blocks closure condition 13.
 
 ## 3. Backend tests (`alnajah_test`)
 
@@ -121,7 +124,9 @@ See the status document (`sprint3-implementation-status.md`, first row) for the 
 | S-09 | Input validation | strict schemas, §3 | PASS | — |
 | S-10 | Index readiness | 503 guard tested; CLI scope | PASS | dev indexes need approval (M-02) |
 | M-01 | No automatic development account creation | dev fingerprint unchanged | PASS | — |
-| M-02 | Real local flow in `alnajah_dev` | needs index approval + owner-set gate | **BLOCKED** (owner authorization) | §7 |
+| M-02 | Real local flow in `alnajah_dev` | owner declined the index plan on 2026-11-13; gate unset in the owner's `.env` | **BLOCKED** (owner authorization) | §7, §12 |
+| F-17 | 200 approved students per group (S3-GROUP-CAPACITY-200) | §11 | PASS | — |
+| T-01 | Reproducible E2E assets in the repository | `e2e/` (§12) | PASS (Sprint 3 suites) · PARTIAL (older suites not in the repository) | — |
 | P-01 | Email provider | — | NOT APPLICABLE locally · **PRODUCTION BLOCKER** | OD-03 |
 | P-02 | HTTPS / security headers | — | **PRODUCTION BLOCKER** | deployment work |
 | P-03 | Admin MFA / recovery | — | **PRODUCTION BLOCKER** | Sprint 2 deferral |
@@ -130,6 +135,39 @@ See the status document (`sprint3-implementation-status.md`, first row) for the 
 | P-06 | Legal review | — | **BLOCKED** | owner / counsel |
 | P-07 | Minor safety architecture (guardian consent, age assurance, notices, retention, deletion) | plan §10 (documentation only) | **DEFERRED / BLOCKED** | not marked PASS by documentation |
 
+## 11. S3-GROUP-CAPACITY-200 (2026-11-13)
+
+Design and rules: contract §P.8. Evidence:
+
+| Check | Result |
+| --- | --- |
+| `tests/group-capacity.test.ts` | **16/16**: 201st approval → `409 GROUP_CAPACITY_REACHED`, membership stays pending, no email; pending / rejected / removed do not count; 195 approved + 20 simultaneous approvals → exactly 5 succeed (200, never more); same membership approved 8× → one seat; per-group independence; leave and removal release the seat at once; approval update failure → seat compensated, retry fits; compensation failure → stale seat (stricter), reclaimed after the grace period; release failure after removal → reclaimed after the grace period while approved seats are kept; refreshed seat never reclaimed; injected race (refresh between reclaim read and pull) keeps the seat; teacher queue `capacity` = real approved count; seats never in any response; re-request then approval refused when full; groups without the field work |
+| Mutation checks | no 200 bound; compensation freeing an approved seat; reclaim pull without the `reservedAt` condition; leave not releasing; no reservation; reclaim freeing approved seats — **all caught** |
+| Defect found and fixed | Mongoose's cast of the reclaim `$pull` dropped the `reservedAt` clause (found by the race test); the reclaim now uses the native driver for that single update |
+| Frontend | "الطلاب المقبولون: X من 200", progress bar, full notice, "قبول" disabled when full; `GROUP_CAPACITY_REACHED` Arabic text; unit tests |
+| Schema / indexes | optional `groups.seats`; **no new index**; nothing changed in `alnajah_dev` |
+
+## 12. S3-FINAL-CLOSURE (2026-11-13)
+
+- **Index gate:** read-only preflight of `alnajah_dev` re-run: `studentProfiles` and `memberships` absent; the four indexes of §7 `MISSING`, 0 conflicts. **The owner did not authorize them**; nothing was executed.
+- **Local gate:** with the owner's real `.env` (database and port overridden to `alnajah_test` / `4100`), `GET /auth/student/registration-status` → `enabled: false`; adult and minor `register` → `403 … disabled`; nothing written. To try it locally the owner adds `STUDENT_REGISTRATION_ENABLED=true` to `back/.env` (development only; it is refused with `NODE_ENV=production`; minors stay refused whatever the value).
+- **Manual workflow M-02:** not executed — blocked by the declined index plan (completion and join would answer `503` in `alnajah_dev`). The owner-driven plan is ready (13 steps; tokens read with `npm run mail:outbox -- --latest`, never shown to the agent).
+- **Reproducibility:** the two Sprint 3 suites are now repository assets under `e2e/` (README): paths derived from the repository, random password per run, `*_test`-only guard, a temporary API copy with its own outbox (the link to `node_modules` is unlinked, never deleted through), requests to `:3000` / `:4000` blocked, no dependency added. The older one-off suites (teacher registration 59, admin 80, teacher groups 43) are still outside the repository.
+
+## 13. Final run after the last change (S3-GROUP-CAPACITY-200, 2026-11-13)
+
+| Command | Result |
+| --- | --- |
+| Backend typecheck / build / `npm test` | ✅ / ✅ / **1410/1410** (42 files) |
+| Frontend typecheck / lint / `npm test` / build | ✅ / ✅ / **134/134** / ✅ |
+| `node e2e/student-membership.http.mjs` (repository) | **45/45** |
+| `node e2e/student-membership.browser.mjs` (repository) | **58/58** |
+| groups HTTP smoke / admin HTTP smoke (one-off scripts) | 11/11 / 14/14 |
+| Chromium teacher groups / teacher registration / admin (one-off scripts) | 43/43 / 59/59 / 80/80 |
+| `alnajah_dev` | read only; whole-database fingerprint `68ebd317d1c6d75d` unchanged; no `memberships` / `studentProfiles` |
+
 ## 10. Closure decision
 
 Conditions 1–12 of the closure rules are met for the adult-only local scope (functional work implemented; isolated backend, frontend, HTTP and Chromium suites pass; no known critical defect within the enabled scope; minor registration closed at every API boundary; documentation matches the code; production and guardian blockers documented). Condition 13 (owner acceptance of the local deferrals: minor registration, safe defaults of §2) and condition 14 (development-database indexes, §7) need the owner. Therefore: **READY FOR ADULT-ONLY LOCAL CLOSURE, PENDING OWNER APPROVAL**.
+
+**Update 2026-11-13:** still not closed — the owner declined the development indexes and the safe defaults for now, M-02 is BLOCKED, and the owner asked to postpone closure after adding the 200-student capacity (now IMPLEMENTED · TESTED, §11).

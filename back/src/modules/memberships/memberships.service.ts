@@ -9,7 +9,8 @@ import { User } from "../auth/models/user.model.js";
 import { GROUP_SCHEMA_VERSION } from "../groups/group.constants.js";
 import { findJoinableGroup as defaultFindJoinableGroup, type JoinableGroup } from "../groups/group-lookup.js";
 import { Group } from "../groups/models/group.model.js";
-import { MEMBERSHIP_HISTORY_MAX, MEMBERSHIP_SCHEMA_VERSION, type MembershipStatus } from "./membership.constants.js";
+import { GROUP_MAX_APPROVED, MEMBERSHIP_HISTORY_MAX, MEMBERSHIP_SCHEMA_VERSION, type MembershipStatus } from "./membership.constants.js";
+import { createGroupSeats, type GroupSeats } from "./group-seats.js";
 import { invalidGroupCode, membershipConflict, membershipNotFound, studentProfileMissing } from "./membership.errors.js";
 import { toStudentMembership, toTeacherMembership, type StudentMembershipDto, type TeacherMembershipDto } from "./membership.mapper.js";
 import { requestMembership, type MembershipLean, type RequestOutcome } from "./membership-requests.js";
@@ -56,7 +57,11 @@ export interface MembershipsService {
   listForStudent(studentId: Types.ObjectId, query: StudentListQuery): Promise<{ memberships: StudentMembershipDto[]; pagination: Pagination }>;
   join(studentId: Types.ObjectId, rawCode: string): Promise<{ outcome: RequestOutcome; membership: StudentMembershipDto }>;
   leave(studentId: Types.ObjectId, membershipId: string): Promise<StudentMembershipDto>;
-  listForTeacher(teacherId: Types.ObjectId, groupId: string, query: TeacherListQuery): Promise<{ memberships: TeacherMembershipDto[]; pagination: Pagination }>;
+  listForTeacher(
+    teacherId: Types.ObjectId,
+    groupId: string,
+    query: TeacherListQuery,
+  ): Promise<{ memberships: TeacherMembershipDto[]; pagination: Pagination; capacity: { approved: number; max: number } }>;
   approve(teacherId: Types.ObjectId, membershipId: string): Promise<TeacherMembershipDto>;
   reject(teacherId: Types.ObjectId, membershipId: string, reason: string | null): Promise<TeacherMembershipDto>;
   remove(teacherId: Types.ObjectId, membershipId: string): Promise<TeacherMembershipDto>;
@@ -69,6 +74,8 @@ export interface MembershipsServiceOptions {
   findJoinableGroup?: (rawCode: string) => Promise<JoinableGroup | null>;
   /** Called after a committed approval or rejection. Default: nothing (Phase 6 wires the mail service). */
   notify?: MembershipDecisionNotifier;
+  /** Group capacity seats (contract §P.8). Injectable for failure tests. */
+  seats?: GroupSeats;
 }
 
 const MINE = { schemaVersion: MEMBERSHIP_SCHEMA_VERSION } as const;
@@ -82,6 +89,7 @@ export function createMembershipsService(options: MembershipsServiceOptions = {}
   const ensureIndexes = options.ensureIndexes ?? createStudentIndexGuard();
   const lookup = options.findJoinableGroup ?? defaultFindJoinableGroup;
   const notify = options.notify ?? (async () => undefined);
+  const seats = options.seats ?? createGroupSeats();
 
   async function groupNames(ids: Types.ObjectId[]): Promise<Map<string, GroupLean>> {
     const groups = ids.length
@@ -183,6 +191,7 @@ export function createMembershipsService(options: MembershipsServiceOptions = {}
       ).lean<MembershipLean>();
       if (updated) {
         logger.info(`memberships.left membershipId=${membershipId}`);
+        await seats.release(updated.groupId, updated._id, "left");
         return studentView(updated);
       }
       const current = await Membership.findOne({ _id, studentId, ...MINE }).select("status").lean<{ status: MembershipStatus }>();
@@ -197,9 +206,11 @@ export function createMembershipsService(options: MembershipsServiceOptions = {}
         throw new AppError(404, "NOT_FOUND", "Group not found");
       }
       const filter = { groupId: groupObjectId, teacherId, ...MINE, status };
-      const [total, rows] = await Promise.all([
+      const [total, rows, approved] = await Promise.all([
         Membership.countDocuments(filter),
         Membership.find(filter).sort({ requestedAt: -1, _id: -1 }).skip((page - 1) * pageSize).limit(pageSize).lean<MembershipLean[]>(),
+        // The real number of approved memberships (not the seats, which may include a reservation in flight).
+        Membership.countDocuments({ groupId: groupObjectId, teacherId, ...MINE, status: "approved" }),
       ]);
       const students = rows.length
         ? await User.find({ _id: { $in: rows.map((row) => row.studentId) }, schemaVersion: SCHEMA_VERSION }).select("fullName email").lean<StudentLean[]>()
@@ -208,11 +219,25 @@ export function createMembershipsService(options: MembershipsServiceOptions = {}
       return {
         memberships: rows.map((row) => toTeacherMembership(row, byId.get(row.studentId.toString()) ?? { fullName: "", email: "" })),
         pagination: { page, pageSize, total, totalPages: Math.ceil(total / pageSize) },
+        capacity: { approved, max: GROUP_MAX_APPROVED },
       };
     },
 
     async approve(teacherId, membershipId) {
-      const updated = await decide(teacherId, membershipId, "pending", { status: "approved", removedBy: null, rejectionReason: null }, null);
+      // Clear answers first (none decides anything): missing/foreign → 404, not pending → 409 with the current status.
+      const _id = new Types.ObjectId(membershipId);
+      const current = await Membership.findOne({ _id, teacherId, ...MINE }).select("status groupId").lean<{ status: MembershipStatus; groupId: Types.ObjectId }>();
+      if (!current) throw membershipNotFound();
+      if (current.status !== "pending") throw membershipConflict(current.status);
+      // 1. The seat (atomic, bounded by 200). 2. The approval (atomic, conditional on `pending`).
+      await seats.reserve(current.groupId, teacherId, _id, now());
+      let updated: MembershipLean;
+      try {
+        updated = await decide(teacherId, membershipId, "pending", { status: "approved", removedBy: null, rejectionReason: null }, null);
+      } catch (error) {
+        await seats.release(current.groupId, _id, "compensation");
+        throw error;
+      }
       await afterDecision(updated, "approved");
       return teacherView(updated);
     },
@@ -225,6 +250,7 @@ export function createMembershipsService(options: MembershipsServiceOptions = {}
 
     async remove(teacherId, membershipId) {
       const updated = await decide(teacherId, membershipId, "approved", { status: "removed", removedBy: "teacher" }, null);
+      await seats.release(updated.groupId, updated._id, "removed");
       return teacherView(updated);
     },
   };

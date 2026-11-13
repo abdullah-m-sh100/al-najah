@@ -36,6 +36,7 @@ export const API_ERROR_MESSAGES: Record<ApiErrorCode, string> = {
   MEMBERSHIP_STATUS_CONFLICT: "تغيّرت حالة هذا الطلب قبل تنفيذ الإجراء. حدّث القائمة لترى حالته الحالية.",
   MEMBERSHIP_REAPPLICATION_TOO_EARLY: "لا يمكنك إرسال طلب جديد لهذه المجموعة الآن. حاول بعد انتهاء المدة المحددة.",
   MEMBERSHIP_REJOIN_NOT_ALLOWED: "أزالك المعلم من هذه المجموعة، ولا يمكنك إعادة الانضمام إليها بنفسك.",
+  GROUP_CAPACITY_REACHED: "اكتمل عدد الطلاب المقبولين في هذه المجموعة (200 طالب). لا يمكن قبول طالب جديد قبل خروج أحد الطلاب أو إزالته.",
   STUDENT_PROFILE_MISSING: "بيانات حسابك غير مكتملة، لذلك لا يمكن إرسال طلب الانضمام. يُرجى التواصل مع الدعم الفني.",
   INTERNAL_SERVER_ERROR: "حدث خطأ غير متوقع.",
   NETWORK_ERROR: "تعذّر الاتصال بالخادم. تحقق من الإنترنت وحاول مرة أخرى.",

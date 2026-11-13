@@ -24,4 +24,10 @@ export const MEMBERSHIP_HISTORY_MAX = 50;
 /** OD-S3-12. */
 export const MEMBERSHIP_REASON_MAX = 500;
 
+/** Owner requirement S3-GROUP-CAPACITY-200 (contract §P.8, G-D-10): approved memberships per group. */
+export const GROUP_MAX_APPROVED = 200;
+
+/** A seat whose membership is not approved is reclaimable only after this long (an approval in flight takes ms). */
+export const SEAT_RESERVATION_GRACE_MS = 10 * 60 * 1000;
+
 export const MEMBERSHIP_LIST_LIMITS = { defaultPageSize: 20, maxPageSize: 50, maxPage: 1000 } as const;

@@ -86,6 +86,7 @@ export type MembershipFailureKind =
   | "too_early"
   | "rejoin_not_allowed"
   | "profile_missing"
+  | "capacity"
   | "session"
   | "forbidden"
   | "rate_limited"
@@ -109,6 +110,8 @@ export function classifyMembershipFailure(error: { code: ApiErrorCode }): Member
       return "rejoin_not_allowed";
     case "STUDENT_PROFILE_MISSING":
       return "profile_missing";
+    case "GROUP_CAPACITY_REACHED":
+      return "capacity";
     case "UNAUTHENTICATED":
     case "SESSION_EXPIRED":
     case "ACCOUNT_REJECTED":
@@ -132,7 +135,12 @@ export function classifyMembershipFailure(error: { code: ApiErrorCode }): Member
 export const offersReadRetry = (kind: MembershipFailureKind): boolean => kind === "network" || kind === "generic" || kind === "rate_limited";
 
 /** A failed decision or leave whose list should be reloaded because the membership changed or vanished meanwhile. */
-export const needsRefresh = (kind: MembershipFailureKind): boolean => kind === "conflict" || kind === "not_found";
+export const needsRefresh = (kind: MembershipFailureKind): boolean => kind === "conflict" || kind === "not_found" || kind === "capacity";
+
+/** Contract §P.8. The server enforces it; the UI only shows it and avoids offering an approval that cannot succeed. */
+export const GROUP_MAX_APPROVED = 200;
+
+export const isGroupFull = (capacity: { approved: number; max: number }): boolean => capacity.approved >= capacity.max;
 
 /** `details.retryAfterSeconds` (429 or too-early) when it is a sane whole number. */
 export function retryAfterSecondsOf(error: { details?: unknown }): number | null {

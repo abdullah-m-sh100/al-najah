@@ -192,6 +192,8 @@ export const API_ERROR_CODES = [
   "MEMBERSHIP_REAPPLICATION_TOO_EARLY",
   "MEMBERSHIP_REJOIN_NOT_ALLOWED",
   "STUDENT_PROFILE_MISSING",
+  // S3-GROUP-CAPACITY-200 (contract §P.8): 200 approved students per group.
+  "GROUP_CAPACITY_REACHED",
   "INTERNAL_SERVER_ERROR",
   "NETWORK_ERROR", // client-side only: fetch rejected / no response
 ] as const;

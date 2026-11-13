@@ -42,9 +42,16 @@ export interface StudentMembershipsResponse {
   pagination: MembershipsPagination;
 }
 
+/** The group's real number of approved memberships and its limit (contract §P.8: 200). */
+export interface GroupCapacity {
+  approved: number;
+  max: number;
+}
+
 export interface TeacherMembershipsResponse {
   memberships: TeacherMembership[];
   pagination: MembershipsPagination;
+  capacity: GroupCapacity;
 }
 
 export type JoinOutcome = "created" | "existing" | "reapplied";
