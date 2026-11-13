@@ -8,6 +8,8 @@
  * - `ResendVerificationResponse` is added: §4.3 shows its body but §7.1 does not name the type.
  */
 
+import type { StudentMembership } from "../memberships/types";
+
 export type UserRole = "admin" | "teacher" | "student";
 
 export type AccountStatus =
@@ -84,10 +86,44 @@ export interface AuthResponse {
   user: AuthUser;
 }
 
-/** `data` of verify-email (§4.2): the email the token was sent to. The token is NOT consumed. */
+/** `data` of verify-email (§4.2): the email the token was sent to and which form it completes. NOT consumed. */
 export interface VerifyEmailResponse {
   email: string;
-  role: "teacher";
+  role: "teacher" | "student";
+}
+
+// ------------------------------------------------------------- students (Sprint 3 contract §P)
+
+/** The declared age category (a self-declaration, never verified age). Only `adult` can register. */
+export type StudentAgeCategory = "adult" | "minor_13_17" | "under_13";
+
+/** `data` of `GET /auth/student/registration-status`: the server's gate, the only source of truth. */
+export interface StudentRegistrationStatus {
+  enabled: boolean;
+  allowedAgeCategories: StudentAgeCategory[];
+}
+
+/** `POST /auth/student/register`: the email and the age category, nothing else. */
+export interface RegisterStudentRequest {
+  email: string;
+  ageCategory: "adult";
+}
+
+/** `POST /auth/student/complete-registration`. The email comes from the token; the phone is optional (OD-S3-02). */
+export interface CompleteStudentRegistrationRequest {
+  token: string;
+  ageCategory: "adult";
+  fullName: string;
+  password: string;
+  phone?: string;
+  groupCode: string;
+}
+
+/** `data` of the student completion (201). `membership` is `null` when the account exists but the request failed. */
+export interface StudentRegistrationResponse {
+  user: AuthUser;
+  membership: StudentMembership | null;
+  membershipStatus: "pending" | "not_created";
 }
 
 /** `data` of the resend-verification response (§4.3): always `{ accepted: true }`. */
@@ -149,6 +185,13 @@ export const API_ERROR_CODES = [
   "TEACHER_PROFILE_MISSING",
   // Sprint 3 groups contract §I (G-D-04): a required index is not ready yet.
   "SERVICE_UNAVAILABLE",
+  // Sprint 3 contract §P.5 (students and memberships).
+  "STUDENT_REGISTRATION_UNAVAILABLE",
+  "INVALID_GROUP_CODE",
+  "MEMBERSHIP_STATUS_CONFLICT",
+  "MEMBERSHIP_REAPPLICATION_TOO_EARLY",
+  "MEMBERSHIP_REJOIN_NOT_ALLOWED",
+  "STUDENT_PROFILE_MISSING",
   "INTERNAL_SERVER_ERROR",
   "NETWORK_ERROR", // client-side only: fetch rejected / no response
 ] as const;
@@ -175,12 +218,34 @@ export interface TeacherStatusConflictDetails {
   status: AccountStatus;
 }
 
+/** `details` of `403 STUDENT_REGISTRATION_UNAVAILABLE`. */
+export interface RegistrationUnavailableDetails {
+  reason: "disabled" | "age_not_supported";
+}
+/** `details` of `409 MEMBERSHIP_STATUS_CONFLICT`: the membership's status as it is now. */
+export interface MembershipConflictDetails {
+  status: "pending" | "approved" | "rejected" | "removed";
+}
+/** `details` of `409 MEMBERSHIP_REAPPLICATION_TOO_EARLY`. */
+export interface ReapplicationDetails {
+  retryAfterSeconds: number;
+  availableAt: string;
+}
+
 /** What the API client throws. */
 export interface ApiError {
   status: number; // HTTP status, 0 for NETWORK_ERROR
   code: ApiErrorCode;
   message: string;
-  details?: ApiFieldIssue[] | AccountBlockedDetails | RateLimitedDetails | NotApprovedDetails | TeacherStatusConflictDetails;
+  details?:
+    | ApiFieldIssue[]
+    | AccountBlockedDetails
+    | RateLimitedDetails
+    | NotApprovedDetails
+    | TeacherStatusConflictDetails
+    | RegistrationUnavailableDetails
+    | MembershipConflictDetails
+    | ReapplicationDetails;
 }
 
 /** Authentication state held by the (later) AuthProvider — contract §7.3. */

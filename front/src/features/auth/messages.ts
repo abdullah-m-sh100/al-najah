@@ -31,6 +31,12 @@ export const API_ERROR_MESSAGES: Record<ApiErrorCode, string> = {
   TEACHER_STATUS_CONFLICT: "تم اتخاذ قرار بشأن هذا المعلم مسبقًا.",
   TEACHER_PROFILE_MISSING: "ملف هذا المعلم غير مكتمل، لذلك لا يمكن اعتماده أو رفضه الآن. يُرجى التواصل مع الدعم الفني.",
   SERVICE_UNAVAILABLE: "الخدمة غير متاحة مؤقتًا. يرجى المحاولة لاحقًا.",
+  STUDENT_REGISTRATION_UNAVAILABLE: "تسجيل الطلاب غير متاح حاليًا.",
+  INVALID_GROUP_CODE: "رمز المجموعة غير صحيح. تأكد منه مع معلمك وحاول مرة أخرى.",
+  MEMBERSHIP_STATUS_CONFLICT: "تغيّرت حالة هذا الطلب قبل تنفيذ الإجراء. حدّث القائمة لترى حالته الحالية.",
+  MEMBERSHIP_REAPPLICATION_TOO_EARLY: "لا يمكنك إرسال طلب جديد لهذه المجموعة الآن. حاول بعد انتهاء المدة المحددة.",
+  MEMBERSHIP_REJOIN_NOT_ALLOWED: "أزالك المعلم من هذه المجموعة، ولا يمكنك إعادة الانضمام إليها بنفسك.",
+  STUDENT_PROFILE_MISSING: "بيانات حسابك غير مكتملة، لذلك لا يمكن إرسال طلب الانضمام. يُرجى التواصل مع الدعم الفني.",
   INTERNAL_SERVER_ERROR: "حدث خطأ غير متوقع.",
   NETWORK_ERROR: "تعذّر الاتصال بالخادم. تحقق من الإنترنت وحاول مرة أخرى.",
 };
@@ -95,6 +101,12 @@ export const FIELD_MESSAGE_OVERRIDES: Record<string, Partial<Record<ClientFieldC
     invalid_format: "اكتب سبب الرفض بالعربية، دون رموز خاصة.",
     invalid_type: "سبب الرفض غير صالح.",
   },
+  groupCode: {
+    required: "اكتب رمز المجموعة الذي أعطاك إياه معلمك.",
+    invalid_format: "رمز المجموعة يتكوّن من 8 رموز (أحرف إنجليزية كبيرة وأرقام)، مثل K7M3-QX9P.",
+    too_long: "رمز المجموعة أطول من المسموح.",
+  },
+  ageConfirmation: { required: "يجب أن تؤكد أن عمرك 18 عامًا أو أكثر للمتابعة." },
   bio: {
     required: "اكتب نبذة مختصرة عنك.",
     too_short: "النبذة قصيرة (20 حرفًا على الأقل).",

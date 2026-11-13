@@ -11,13 +11,18 @@ import { COPY } from "../copy";
 import { useCountdown } from "../hooks";
 import { getErrorMessage } from "../messages";
 import { ROUTES } from "../navigation";
+import { STUDENT_COPY } from "../student-copy";
+import type { StudentRegistrationResponse } from "../types";
 import { CompleteRegistrationForm } from "./complete-registration-form";
+import { CompleteStudentRegistrationForm } from "./complete-student-registration-form";
 import { ResendByEmail } from "./resend-verification";
 
 type View =
   | { kind: "loading" }
-  | { kind: "form"; email: string }
+  | { kind: "form"; email: string; role: "teacher" | "student" }
   | { kind: "done" }
+  | { kind: "student_done"; result: StudentRegistrationResponse }
+  | { kind: "unavailable" }
   | { kind: "exists" }
   | { kind: "expired" }
   | { kind: "invalid" }
@@ -31,7 +36,7 @@ type View =
 async function check(token: string, cooldown: { start: (seconds: number) => void }): Promise<View> {
   try {
     const result = await verifyEmail({ token });
-    return { kind: "form", email: result.email };
+    return { kind: "form", email: result.email, role: result.role };
   } catch (error) {
     if (!isApiError(error)) return { kind: "network" };
     switch (error.code) {
@@ -40,6 +45,8 @@ async function check(token: string, cooldown: { start: (seconds: number) => void
       case "VERIFICATION_TOKEN_INVALID":
       case "VALIDATION_ERROR":
         return { kind: "invalid" };
+      case "STUDENT_REGISTRATION_UNAVAILABLE":
+        return { kind: "unavailable" };
       case "RATE_LIMITED": {
         const details = error.details as { retryAfterSeconds?: number } | undefined;
         if (typeof details?.retryAfterSeconds === "number") cooldown.start(details.retryAfterSeconds);
@@ -109,7 +116,41 @@ export function VerifyEmailView() {
           </div>
         )}
 
-        {view.kind === "form" && token !== null && (
+        {view.kind === "form" && view.role === "student" && token !== null && (
+          <CompleteStudentRegistrationForm
+            token={token}
+            email={view.email}
+            onCreated={(result) => finish({ kind: "student_done", result })}
+            onTokenProblem={(problem) => finish({ kind: problem })}
+            onExists={() => finish({ kind: "exists" })}
+            onUnavailable={() => finish({ kind: "unavailable" })}
+          />
+        )}
+
+        {view.kind === "student_done" && (
+          <>
+            {view.result.membership ? (
+              <Alert variant="success" title={STUDENT_COPY.complete.doneTitle}>
+                {STUDENT_COPY.complete.donePending(view.result.membership.group.name)}
+              </Alert>
+            ) : (
+              <Alert variant="info" title={STUDENT_COPY.complete.doneNotCreatedTitle}>
+                {STUDENT_COPY.complete.doneNotCreated}
+              </Alert>
+            )}
+            <ButtonLink href={ROUTES.login} className="w-full">
+              {COPY.complete.loginLink}
+            </ButtonLink>
+          </>
+        )}
+
+        {view.kind === "unavailable" && (
+          <Alert variant="info" title={STUDENT_COPY.complete.unavailableTitle}>
+            {STUDENT_COPY.complete.unavailableBody}
+          </Alert>
+        )}
+
+        {view.kind === "form" && view.role === "teacher" && token !== null && (
           <CompleteRegistrationForm
             token={token}
             email={view.email}

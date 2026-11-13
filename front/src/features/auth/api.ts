@@ -4,7 +4,11 @@ import type {
   AuthResponse,
   CompleteTeacherRegistrationRequest,
   LoginRequest,
+  CompleteStudentRegistrationRequest,
+  RegisterStudentRequest,
   RegisterTeacherRequest,
+  StudentRegistrationResponse,
+  StudentRegistrationStatus,
   RegisterTeacherResponse,
   ResendVerificationRequest,
   ResendVerificationResponse,
@@ -32,6 +36,18 @@ export const verifyEmail = (body: VerifyEmailRequest) =>
 
 export const resendVerification = (body: ResendVerificationRequest) =>
   apiRequest<ResendVerificationResponse>("/auth/resend-verification", { method: "POST", body });
+
+/** Sprint 3 §P: is adult student registration open on the server? The UI never decides it itself. */
+export const getStudentRegistrationStatus = (signal?: AbortSignal) =>
+  apiRequest<StudentRegistrationStatus>("/auth/student/registration-status", signal ? { signal } : {});
+
+/** Student step 1: the email and the adult category only. Generic 202 whatever the address. */
+export const registerStudent = (body: RegisterStudentRequest) =>
+  apiRequest<RegisterTeacherResponse>("/auth/student/register", { method: "POST", body });
+
+/** Student step 3: the account and the first (pending) membership. Never retried automatically. */
+export const completeStudentRegistration = (body: CompleteStudentRegistrationRequest) =>
+  apiRequest<StudentRegistrationResponse>("/auth/student/complete-registration", { method: "POST", body });
 
 export const login = (body: LoginRequest) =>
   apiRequest<AuthResponse>("/auth/login", { method: "POST", body });

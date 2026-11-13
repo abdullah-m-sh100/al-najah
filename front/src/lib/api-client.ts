@@ -6,6 +6,7 @@ import {
   type ApiErrorCode,
   type ApiFieldIssue,
   type FieldIssueCode,
+  type MembershipConflictDetails,
   type NotApprovedDetails,
   type RateLimitedDetails,
   type TeacherStatusConflictDetails,
@@ -94,6 +95,18 @@ export function normalizeDetails(code: ApiErrorCode, raw: unknown): ApiError["de
     case "TEACHER_STATUS_CONFLICT": {
       if (!isRecord(raw) || typeof raw.status !== "string") return undefined;
       return { status: raw.status } as TeacherStatusConflictDetails;
+    }
+    case "STUDENT_REGISTRATION_UNAVAILABLE": {
+      if (!isRecord(raw) || (raw.reason !== "disabled" && raw.reason !== "age_not_supported")) return undefined;
+      return { reason: raw.reason };
+    }
+    case "MEMBERSHIP_STATUS_CONFLICT": {
+      if (!isRecord(raw) || !["pending", "approved", "rejected", "removed"].includes(String(raw.status))) return undefined;
+      return { status: raw.status } as MembershipConflictDetails;
+    }
+    case "MEMBERSHIP_REAPPLICATION_TOO_EARLY": {
+      if (!isRecord(raw) || typeof raw.retryAfterSeconds !== "number" || typeof raw.availableAt !== "string") return undefined;
+      return { retryAfterSeconds: raw.retryAfterSeconds, availableAt: raw.availableAt };
     }
     default:
       return undefined;

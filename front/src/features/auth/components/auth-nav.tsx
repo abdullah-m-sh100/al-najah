@@ -3,6 +3,7 @@
 import { ButtonLink } from "@/components/ui";
 
 import { COPY } from "../copy";
+import { STUDENT_COPY } from "../student-copy";
 import { homeOrLanding, ROUTES } from "../navigation";
 import { useAuth } from "./auth-provider";
 import { LogoutButton } from "./logout-button";
@@ -31,6 +32,9 @@ export function AuthNav() {
     <nav aria-label={COPY.nav.accountLabel} className="flex items-center gap-1 sm:gap-2">
       <ButtonLink href={ROUTES.login} variant="ghost" size="sm">
         {COPY.nav.login}
+      </ButtonLink>
+      <ButtonLink href={ROUTES.registerStudent} variant="outline" size="sm" className="hidden sm:inline-flex">
+        {STUDENT_COPY.nav.register}
       </ButtonLink>
       <ButtonLink href={ROUTES.registerTeacher} size="sm">
         {COPY.nav.registerTeacher}

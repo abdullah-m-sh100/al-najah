@@ -12,7 +12,7 @@ import { ResendByEmail, ResendVerification } from "./resend-verification";
  * The address arrives through memory only (App Router has no "router state"); after a reload it is gone, and the
  * page then asks for the address instead of guessing.
  */
-export function CheckEmailView() {
+export function CheckEmailView({ steps = COPY.checkEmail.steps }: { steps?: string } = {}) {
   const { pendingEmail } = useAuth();
 
   return (
@@ -35,7 +35,7 @@ export function CheckEmailView() {
           )}
         </Alert>
 
-        <p className="text-sm leading-7 text-muted">{COPY.checkEmail.steps}</p>
+        <p className="text-sm leading-7 text-muted">{steps}</p>
         <p className="text-sm leading-7 text-muted">{COPY.checkEmail.haveAccount}</p>
         <p className="text-sm leading-7 text-muted">{COPY.checkEmail.ignoreNote}</p>
 

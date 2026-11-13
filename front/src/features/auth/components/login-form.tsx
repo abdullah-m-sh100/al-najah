@@ -8,6 +8,7 @@ import { Alert, Button, Card, CardDescription, Input } from "@/components/ui";
 import { isApiError } from "@/lib/api-client";
 
 import { COPY } from "../copy";
+import { STUDENT_COPY } from "../student-copy";
 import { focusFirstInvalid, useCountdown } from "../hooks";
 import { fieldMessage, getErrorMessage } from "../messages";
 import { ROUTES } from "../navigation";
@@ -191,6 +192,10 @@ function LoginForm() {
           {COPY.login.noAccount}{" "}
           <Link href={ROUTES.registerTeacher} className="font-semibold text-secondary-hover underline">
             {COPY.login.registerLink}
+          </Link>
+          {" · "}
+          <Link href={ROUTES.registerStudent} className="font-semibold text-secondary-hover underline">
+            {STUDENT_COPY.nav.register}
           </Link>
         </p>
       </Card>

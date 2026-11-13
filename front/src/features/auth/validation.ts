@@ -5,6 +5,8 @@ import type {
   GradeLevel,
   LoginRequest,
   RegisterTeacherRequest,
+  CompleteStudentRegistrationRequest,
+  StudentAgeCategory,
 } from "./types";
 
 /**
@@ -286,4 +288,87 @@ export function errorFor(errors: FieldErrors, field: string): ClientFieldCode | 
   if (direct !== undefined) return direct;
   const itemKey = Object.keys(errors).find((key) => key.startsWith(`${field}.`));
   return itemKey === undefined ? undefined : errors[itemKey];
+}
+
+// ---------------------------------------------------------------- students (Sprint 3 contract §P)
+
+/** The 32-symbol alphabet of the server (no 0, O, 1, I). */
+export const GROUP_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+const CODE_PATTERN = new RegExp(`^[${GROUP_CODE_ALPHABET}]{8}$`);
+
+/**
+ * As the server normalises a typed code: trim, drop spaces and hyphens, upper-case. `null` when the result is not
+ * 8 symbols of the alphabet. Look-alikes are NOT mapped (an `O` stays invalid). The format is public; whether the code
+ * exists is only ever decided by the server, which answers every wrong code the same way.
+ */
+export function normalizeGroupCodeInput(raw: string): string | null {
+  const value = raw.trim().replace(/[\s-]+/g, "").toUpperCase();
+  return CODE_PATTERN.test(value) ? value : null;
+}
+
+export type GroupCodeCheck = { ok: true; groupCode: string } | { ok: false; error: "required" | "invalid_format" };
+
+export function checkGroupCode(raw: string): GroupCodeCheck {
+  if (raw.trim() === "") return { ok: false, error: "required" };
+  const groupCode = normalizeGroupCodeInput(raw);
+  return groupCode === null ? { ok: false, error: "invalid_format" } : { ok: true, groupCode };
+}
+
+/**
+ * Adult student registration — pure decisions mirroring the server (contract §P). The server decides everything again:
+ * the release gate, the age policy, the token, the code. Nothing here can open a path the server keeps closed.
+ */
+
+export const STUDENT_AGE_OPTIONS: readonly StudentAgeCategory[] = ["adult", "minor_13_17", "under_13"];
+
+/** Only adults can continue. Minor categories show an explanation, never a form (OD-S3-03). */
+export const ageCategoryAllowsRegistration = (category: StudentAgeCategory | null, allowed: readonly StudentAgeCategory[]): boolean =>
+  category === "adult" && allowed.includes("adult");
+
+/** Optional phone (OD-S3-02): blank → absent; otherwise the international format. */
+export function validateOptionalPhone(raw: string): { value: string | null; error?: "invalid_phone" } {
+  if (raw.trim() === "") return { value: null };
+  const value = normalizePhone(raw);
+  return PHONE_PATTERN.test(value) ? { value } : { value, error: "invalid_phone" };
+}
+
+export interface StudentCompletionValues {
+  fullName: string;
+  phone: string;
+  password: string;
+  confirmPassword: string;
+  groupCode: string;
+  /** The adult self-declaration checkbox. A declaration, not verification. */
+  ageConfirmed: boolean;
+}
+
+export function validateStudentCompletion(
+  values: StudentCompletionValues,
+  email: string,
+  token: string,
+): ValidationResult<CompleteStudentRegistrationRequest> {
+  const errors: FieldErrors = {};
+  const fullName = validateFullName(values.fullName);
+  if (fullName.error) errors.fullName = fullName.error;
+  const phone = validateOptionalPhone(values.phone);
+  if (phone.error) errors.phone = phone.error;
+  const passwordError = validateNewPassword(values.password, email, phone.value ?? "");
+  if (passwordError) errors.password = passwordError;
+  if (values.confirmPassword !== values.password) errors.confirmPassword = "password_mismatch";
+  const code = checkGroupCode(values.groupCode);
+  if (!code.ok) errors.groupCode = code.error;
+  if (!values.ageConfirmed) errors.ageConfirmation = "required";
+
+  if (Object.keys(errors).length > 0 || !code.ok) return { errors, payload: null };
+  return {
+    errors,
+    payload: {
+      token,
+      ageCategory: "adult",
+      fullName: fullName.value,
+      password: values.password,
+      ...(phone.value ? { phone: phone.value } : {}),
+      groupCode: code.groupCode,
+    },
+  };
 }

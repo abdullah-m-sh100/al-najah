@@ -14,6 +14,8 @@ export const ROUTES = {
   login: "/login",
   registerTeacher: "/register/teacher",
   checkEmail: "/register/teacher/check-email",
+  registerStudent: "/register/student",
+  studentCheckEmail: "/register/student/check-email",
   verifyEmail: "/verify-email",
   teacherHome: "/teacher",
   teacherPending: "/teacher/pending-approval",
@@ -58,10 +60,14 @@ export function requirementFor(rawPathname: string): RouteRequirement | null {
   const pathname = normalizePathname(rawPathname);
 
   if (pathname === ROUTES.home) return { kind: "public" };
-  if (startsWithSegment(pathname, ROUTES.checkEmail) || startsWithSegment(pathname, ROUTES.verifyEmail)) {
+  if (
+    startsWithSegment(pathname, ROUTES.checkEmail) ||
+    startsWithSegment(pathname, ROUTES.studentCheckEmail) ||
+    startsWithSegment(pathname, ROUTES.verifyEmail)
+  ) {
     return { kind: "public" };
   }
-  if (pathname === ROUTES.login || pathname === ROUTES.registerTeacher) return { kind: "guest" };
+  if (pathname === ROUTES.login || pathname === ROUTES.registerTeacher || pathname === ROUTES.registerStudent) return { kind: "guest" };
 
   // The pending-approval screen is a sub-path of /teacher, so it must be tested first.
   if (startsWithSegment(pathname, ROUTES.teacherPending)) {
