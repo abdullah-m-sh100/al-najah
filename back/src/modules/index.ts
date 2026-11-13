@@ -7,6 +7,9 @@ import { createAuthRouter, createAuthServices, type AuthRouterOptions, type Auth
 import { createTeacherRouter } from "./groups/teacher-groups.routes.js";
 import { createTeacherGroupsService, type TeacherGroupsService } from "./groups/teacher-groups.service.js";
 import { healthRouter } from "./health/health.routes.js";
+import { env } from "../config/env.js";
+import { buildLoginUrl, createMailService } from "./mail/mail.service.js";
+import { createMailMembershipNotifier } from "./memberships/membership-notifier.js";
 import { createMembershipsService, type MembershipsService } from "./memberships/memberships.service.js";
 import { createStudentRouter } from "./memberships/student.routes.js";
 
@@ -24,7 +27,11 @@ export function createApiV1Router(
   student: { memberships?: MembershipsService; limits?: StudentRateLimiters; codeLimits?: GroupCodeLimiters } = {},
 ): Router {
   // ONE memberships service for both sides, so a teacher decision and a student action share the same rules.
-  const memberships = student.memberships ?? createMembershipsService();
+  const memberships =
+    student.memberships ??
+    createMembershipsService({
+      notify: createMailMembershipNotifier(createMailService(env.NODE_ENV, { localOutbox: env.MAIL_LOCAL_OUTBOX }), buildLoginUrl(env.FRONTEND_URL)),
+    });
   const router = Router();
   router.use("/health", healthRouter);
   router.use("/auth", createAuthRouter(auth, authOptions));

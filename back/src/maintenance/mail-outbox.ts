@@ -49,7 +49,8 @@ if (entries.length === 0) {
   console.log("The local outbox is empty. Start the API with MAIL_LOCAL_OUTBOX=true and request a verification email.");
 } else {
   for (const entry of entries) {
-    const kind = entry.kind === "teacher_decision" ? `decision:${entry.decision}` : "verification";
+    const kind =
+      entry.kind === "teacher_decision" ? `decision:${entry.decision}` : entry.kind === "membership_decision" ? `membership:${entry.decision}` : "verification";
     console.log(`${entry.createdAt}  ${kind.padEnd(17)}  ${entry.to}  ${entry.subject}`);
   }
   console.log("\nUse --latest (or --to <email>) to print a link.");

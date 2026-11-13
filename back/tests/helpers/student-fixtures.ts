@@ -4,6 +4,7 @@ import request from "supertest";
 import { createApp, type AppOptions } from "../../src/app.js";
 import { createGroupCodeLimiters, createStudentRateLimiters, createTeacherGroupRateLimiters } from "../../src/middlewares/rate-limit.js";
 import { createMembershipsService, type MembershipsServiceOptions } from "../../src/modules/memberships/memberships.service.js";
+import { createMailMembershipNotifier } from "../../src/modules/memberships/membership-notifier.js";
 import { StudentProfile } from "../../src/modules/auth/models/student-profile.model.js";
 import { createAuthServices, type AuthServicesOptions } from "../../src/modules/auth/auth.routes.js";
 import { generateGroupCode } from "../../src/modules/groups/group-code.js";
@@ -50,7 +51,8 @@ export function studentHarness(options: StudentHarnessOptions = {}) {
   const mail = new InMemoryMailService();
   const auth = createAuthServices({ mail, now: clock.now, getPasswordHasher: realHasher, sessions, studentRegistrationEnabled: true, ...authOptions });
   const limiterClock = () => limiterMs;
-  const memberships = createMembershipsService({ now: clock.now, ...membershipOptions });
+  // By default decisions notify through the harness mailer (in memory), like the real wiring does through MailService.
+  const memberships = createMembershipsService({ now: clock.now, notify: createMailMembershipNotifier(mail, `${ORIGIN}/login`), ...membershipOptions });
   const app = createApp({
     auth,
     groupCodeLimiters: createGroupCodeLimiters(limiterClock),

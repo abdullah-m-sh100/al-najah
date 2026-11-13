@@ -1,6 +1,7 @@
 import type { Env } from "../../config/env.js";
 import { logger } from "../../utils/logger.js";
 import { LocalOutboxMailService } from "./local-outbox.js";
+import { renderMembershipDecisionEmail, type MembershipDecisionKind } from "./templates/membership-decision-email.js";
 import { renderTeacherDecisionEmail, type TeacherDecisionKind } from "./templates/teacher-decision-email.js";
 import { renderVerificationEmail, type RenderedEmail } from "./templates/verification-email.js";
 
@@ -54,6 +55,30 @@ export function renderTeacherDecisionMessage(message: TeacherDecisionEmail): Ren
   });
 }
 
+/**
+ * A membership-decision notification (Sprint 3 §P, OD-S3-08). Built by the memberships notifier from the PERSISTED
+ * membership, student and group after the decision was committed — never from request input.
+ */
+export interface MembershipDecisionEmail {
+  to: string;
+  fullName: string;
+  groupName: string;
+  decision: MembershipDecisionKind;
+  /** Rejection reason as stored; `null` = none. Ignored for approvals. */
+  reason: string | null;
+  loginUrl: string;
+}
+
+export function renderMembershipDecisionMessage(message: MembershipDecisionEmail): RenderedEmail {
+  return renderMembershipDecisionEmail({
+    decision: message.decision,
+    fullName: message.fullName,
+    groupName: message.groupName,
+    reason: message.decision === "rejected" ? message.reason : null,
+    loginUrl: message.loginUrl,
+  });
+}
+
 /** `{FRONTEND_URL}/login`. */
 export function buildLoginUrl(frontendUrl: string): string {
   return new URL("/login", frontendUrl).toString();
@@ -74,6 +99,8 @@ export interface MailService {
    * decision and only logs the failure: a notification never undoes or retries a decision.
    */
   sendTeacherDecisionEmail(message: TeacherDecisionEmail): Promise<void>;
+  /** Same contract as the teacher one: the membership decision is ALREADY committed; a rejection is only logged. */
+  sendMembershipDecisionEmail(message: MembershipDecisionEmail): Promise<void>;
 }
 
 export class MailNotConfiguredError extends Error {
@@ -107,6 +134,11 @@ export class DevelopmentMailService implements MailService {
     // Nothing of the content (and never the reason) is printed.
     logger.info(`[dev mail] teacher ${message.decision} notification accepted for ${maskEmail(message.to)} (nothing is sent)`);
   }
+
+  async sendMembershipDecisionEmail(message: MembershipDecisionEmail): Promise<void> {
+    renderMembershipDecisionMessage(message);
+    logger.info(`[dev mail] membership ${message.decision} notification accepted for ${maskEmail(message.to)} (nothing is sent)`);
+  }
 }
 
 /** Tests: keeps messages in memory, prints nothing. */
@@ -121,6 +153,10 @@ export class InMemoryMailService implements MailService {
   readonly renderedDecisions: RenderedEmail[] = [];
   /** Set to make the next decision notifications fail (a provider outage after the decision was committed). */
   failDecisionsWith: Error | null = null;
+  /** Membership-decision notifications (Sprint 3), in order, with their rendered message. */
+  readonly membershipDecisions: MembershipDecisionEmail[] = [];
+  readonly renderedMembershipDecisions: RenderedEmail[] = [];
+  failMembershipDecisionsWith: Error | null = null;
 
   async sendVerificationEmail(message: VerificationEmail): Promise<void> {
     if (this.failWith) throw this.failWith;
@@ -136,7 +172,17 @@ export class InMemoryMailService implements MailService {
     this.renderedDecisions.push(rendered);
   }
 
+  async sendMembershipDecisionEmail(message: MembershipDecisionEmail): Promise<void> {
+    if (this.failMembershipDecisionsWith) throw this.failMembershipDecisionsWith;
+    const rendered = renderMembershipDecisionMessage(message);
+    this.membershipDecisions.push(message);
+    this.renderedMembershipDecisions.push(rendered);
+  }
+
   clear(): void {
+    this.membershipDecisions.length = 0;
+    this.renderedMembershipDecisions.length = 0;
+    this.failMembershipDecisionsWith = null;
     this.outbox.length = 0;
     this.rendered.length = 0;
     this.failWith = null;
@@ -158,6 +204,10 @@ export class UnconfiguredMailService implements MailService {
 
   /** No provider (OD-03): the decision stands, the notification is reported as not sent (logged by the caller). */
   async sendTeacherDecisionEmail(): Promise<never> {
+    throw new MailNotConfiguredError();
+  }
+
+  async sendMembershipDecisionEmail(): Promise<never> {
     throw new MailNotConfiguredError();
   }
 }

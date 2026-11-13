@@ -6,10 +6,12 @@ export {
   InMemoryMailService,
   MailNotConfiguredError,
   maskEmail,
+  renderMembershipDecisionMessage,
   renderTeacherDecisionMessage,
   renderVerificationMessage,
   UnconfiguredMailService,
   type MailService,
+  type MembershipDecisionEmail,
   type TeacherDecisionEmail,
   type VerificationEmail,
 } from "./mail.service.js";
@@ -31,5 +33,12 @@ export {
   type TeacherDecisionEmailInput,
   type TeacherDecisionKind,
 } from "./templates/teacher-decision-email.js";
+export {
+  MEMBERSHIP_APPROVED_SUBJECT,
+  MEMBERSHIP_REJECTED_SUBJECT,
+  renderMembershipDecisionEmail,
+  type MembershipDecisionEmailInput,
+  type MembershipDecisionKind,
+} from "./templates/membership-decision-email.js";
 export { clearOutbox, defaultOutboxDir, latestVerificationLink, listOutbox, LocalOutboxMailService, type OutboxEntry, type OutboxKind } from "./local-outbox.js";
 export type { MailServiceOptions } from "./mail.service.js";

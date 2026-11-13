@@ -4,8 +4,8 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { logger } from "../../utils/logger.js";
-import type { MailService, TeacherDecisionEmail, VerificationEmail } from "./mail.service.js";
-import { maskEmail, renderTeacherDecisionMessage, renderVerificationMessage } from "./mail.service.js";
+import type { MailService, MembershipDecisionEmail, TeacherDecisionEmail, VerificationEmail } from "./mail.service.js";
+import { maskEmail, renderMembershipDecisionMessage, renderTeacherDecisionMessage, renderVerificationMessage } from "./mail.service.js";
 import type { RenderedEmail } from "./templates/verification-email.js";
 
 /**
@@ -28,8 +28,8 @@ const MAX_MESSAGES = 30;
 /** `back/.local-mail`, wherever this file runs from (`src/modules/mail` or `dist/modules/mail`). */
 export const defaultOutboxDir = (): string => resolve(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", ".local-mail");
 
-/** `verification`: the sign-up link (secret token). `teacher_decision`: an approval/rejection notice (no secret). */
-export type OutboxKind = "verification" | "teacher_decision";
+/** `verification`: the sign-up link (secret token). `teacher_decision` / `membership_decision`: notices (no secret). */
+export type OutboxKind = "verification" | "teacher_decision" | "membership_decision";
 
 export interface OutboxEntry {
   file: string;
@@ -123,6 +123,12 @@ export class LocalOutboxMailService implements MailService {
     logger.info(`[dev mail] teacher ${message.decision} notification for ${maskEmail(message.to)} saved to the local outbox (run: npm run mail:outbox)`);
   }
 
+  async sendMembershipDecisionEmail(message: MembershipDecisionEmail): Promise<void> {
+    const rendered = renderMembershipDecisionMessage(message);
+    this.save(message.to, rendered, { kind: "membership_decision", decision: message.decision });
+    logger.info(`[dev mail] membership ${message.decision} notification for ${maskEmail(message.to)} saved to the local outbox (run: npm run mail:outbox)`);
+  }
+
   /** Same file format, naming, ordering, permissions and 30-message cap for every kind of message. */
   private save(to: string, rendered: RenderedEmail, extra: Pick<StoredMessage, "kind" | "verificationUrl" | "decision">): void {
     ensureDir(this.dir);
@@ -156,9 +162,9 @@ export function listOutbox(dir: string = defaultOutboxDir()): OutboxEntry[] {
       const parsed = JSON.parse(readFileSync(join(dir, name), "utf8")) as Partial<StoredMessage>;
       if (typeof parsed.to !== "string") continue;
       const common = { file: name, to: parsed.to, subject: String(parsed.subject ?? ""), createdAt: String(parsed.createdAt ?? "") };
-      if (parsed.kind === "teacher_decision") {
+      if (parsed.kind === "teacher_decision" || parsed.kind === "membership_decision") {
         if (parsed.decision === "approved" || parsed.decision === "rejected") {
-          entries.push({ ...common, kind: "teacher_decision", verificationUrl: null, decision: parsed.decision });
+          entries.push({ ...common, kind: parsed.kind, verificationUrl: null, decision: parsed.decision });
         }
       } else if ((parsed.kind === undefined || parsed.kind === "verification") && typeof parsed.verificationUrl === "string") {
         // Files without `kind` were written before S2-UNIFIED-07: verification messages.

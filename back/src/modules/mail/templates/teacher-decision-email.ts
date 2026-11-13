@@ -51,7 +51,7 @@ export function cleanReason(value: string): string {
     .slice(0, 500);
 }
 
-function assertHttpUrl(url: string): string {
+export function assertHttpUrl(url: string): string {
   let parsed: URL;
   try {
     parsed = new URL(url);
@@ -63,9 +63,9 @@ function assertHttpUrl(url: string): string {
 }
 
 const paragraph = `margin:0 0 16px 0;font-family:${FONT_STACK};font-size:16px;line-height:1.9;color:${COLORS.text};text-align:right;`;
-const p = (html: string, extra = "") => `<p style="${paragraph}${extra}">${html}</p>`;
+export const p = (html: string, extra = "") => `<p style="${paragraph}${extra}">${html}</p>`;
 
-function layout(subject: string, preheader: string, body: string): string {
+export function layout(subject: string, preheader: string, body: string): string {
   const footer = escapeHtml(`${PLATFORM_NAME} — منصة تعليمية للمعلمين والطلاب`);
   const automatic = escapeHtml("هذه رسالة آلية، يرجى عدم الرد عليها.");
   return `<!doctype html>
@@ -120,7 +120,7 @@ ${body}
 `;
 }
 
-const textFooter = ["--", `${RLM}${PLATFORM_NAME} — منصة تعليمية للمعلمين والطلاب`, `${RLM}هذه رسالة آلية، يرجى عدم الرد عليها.`, ""];
+export const textFooter = ["--", `${RLM}${PLATFORM_NAME} — منصة تعليمية للمعلمين والطلاب`, `${RLM}هذه رسالة آلية، يرجى عدم الرد عليها.`, ""];
 
 function renderApproved(greeting: string, loginUrl: string): RenderedEmail {
   const url = assertHttpUrl(loginUrl);
