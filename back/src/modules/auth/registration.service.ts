@@ -79,6 +79,8 @@ export function createRegistrationService(deps: CompletionDeps): RegistrationSer
       // 1. The capability: a valid, unexpired token. Cheap checks first, so a bad token never costs a hash.
       const pending = await deps.pending.findByTokenHash(tokenHash);
       if (!pending) throw tokenInvalid();
+      // A student link cannot complete a teacher registration (Sprint 3 §P): for this form it is simply not a valid link.
+      if (pending.role !== "teacher") throw tokenInvalid();
       if (at >= pending.expiresAt) throw tokenExpired();
       const email = pending.email;
 

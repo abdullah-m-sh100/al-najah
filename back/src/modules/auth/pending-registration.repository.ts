@@ -1,4 +1,4 @@
-import { SCHEMA_VERSION } from "./auth.constants.js";
+import { SCHEMA_VERSION, type RegistrationRole } from "./auth.constants.js";
 import { PendingRegistration } from "./models/pending-registration.model.js";
 import { isDuplicateKeyError } from "./registration.repository.js";
 
@@ -9,6 +9,7 @@ import { isDuplicateKeyError } from "./registration.repository.js";
  */
 
 export interface PendingState {
+  role: RegistrationRole;
   lastSentAt: Date;
   sendCount: number;
   windowStartedAt: Date;
@@ -16,6 +17,7 @@ export interface PendingState {
 
 export interface NewPending {
   email: string;
+  role: RegistrationRole;
   tokenHash: string;
   expiresAt: Date;
   lastSentAt: Date;
@@ -24,6 +26,8 @@ export interface NewPending {
 }
 
 export interface PendingRotation {
+  /** The role of the request that replaces the token (a resend passes the stored one). */
+  role: RegistrationRole;
   tokenHash: string;
   expiresAt: Date;
   lastSentAt: Date;
@@ -33,6 +37,7 @@ export interface PendingRotation {
 
 export interface PendingByToken {
   email: string;
+  role: RegistrationRole;
   expiresAt: Date;
 }
 
@@ -50,14 +55,14 @@ export interface PendingRegistrationRepository {
 export const mongoPendingRegistrationRepository: PendingRegistrationRepository = {
   async findByEmail(email) {
     const found = await PendingRegistration.findOne({ email, schemaVersion: SCHEMA_VERSION })
-      .select("lastSentAt sendCount windowStartedAt")
+      .select("role lastSentAt sendCount windowStartedAt")
       .lean();
-    return found ? { lastSentAt: found.lastSentAt, sendCount: found.sendCount, windowStartedAt: found.windowStartedAt } : null;
+    return found ? { role: found.role, lastSentAt: found.lastSentAt, sendCount: found.sendCount, windowStartedAt: found.windowStartedAt } : null;
   },
 
   async insert(pending) {
     try {
-      await PendingRegistration.create({ ...pending, role: "teacher", schemaVersion: SCHEMA_VERSION });
+      await PendingRegistration.create({ ...pending, schemaVersion: SCHEMA_VERSION });
       return true;
     } catch (error) {
       if (isDuplicateKeyError(error)) return false;
@@ -80,8 +85,8 @@ export const mongoPendingRegistrationRepository: PendingRegistrationRepository =
   },
 
   async findByTokenHash(tokenHash) {
-    const found = await PendingRegistration.findOne({ tokenHash, schemaVersion: SCHEMA_VERSION }).select("email expiresAt").lean();
-    return found ? { email: found.email, expiresAt: found.expiresAt } : null;
+    const found = await PendingRegistration.findOne({ tokenHash, schemaVersion: SCHEMA_VERSION }).select("email role expiresAt").lean();
+    return found ? { email: found.email, role: found.role, expiresAt: found.expiresAt } : null;
   },
 
   async deleteByTokenHash(tokenHash) {

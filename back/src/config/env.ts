@@ -46,6 +46,13 @@ const envSchema = z
       .enum(["true", "false"], { error: 'must be "true" or "false"' })
       .default("false")
       .transform((value) => value === "true"),
+    // Sprint 3 contract §P.2: ADULT student self-registration. Off by default and fail closed: only "true" opens it, any
+    // value other than "true"/"false" stops the API at start-up, and "true" is refused with NODE_ENV=production (age
+    // assurance and legal review are release blockers). Minor registration has no switch at all: it is closed in code.
+    STUDENT_REGISTRATION_ENABLED: z
+      .enum(["true", "false"], { error: 'must be "true" or "false"' })
+      .default("false")
+      .transform((value) => value === "true"),
     // Unset (or blank) = the API is not behind a proxy. Only `loopback` or a whole number of
     // trusted proxy hops is accepted: `true`, `*`, address lists and anything else would let a
     // client forge its IP and walk around the IP rate limits. The error never echoes the value.
@@ -76,6 +83,11 @@ const envSchema = z
   .refine((value) => !(value.NODE_ENV === "production" && value.MAIL_LOCAL_OUTBOX), {
     path: ["MAIL_LOCAL_OUTBOX"],
     message: "is a local development aid and is not allowed when NODE_ENV=production",
+  })
+  // Student self-registration is a local/test capability until a release decision exists (contract §P.2).
+  .refine((value) => !(value.NODE_ENV === "production" && value.STUDENT_REGISTRATION_ENABLED), {
+    path: ["STUDENT_REGISTRATION_ENABLED"],
+    message: "cannot be enabled when NODE_ENV=production (age assurance and legal review are pending)",
   })
   // The `__Host-` prefix makes a browser refuse the cookie unless it is `Secure`, and `Secure` is only
   // set in production (plain http://localhost in development). Prefixes are case-insensitive.

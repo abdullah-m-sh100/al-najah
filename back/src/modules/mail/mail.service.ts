@@ -17,6 +17,8 @@ export interface VerificationEmail {
   verificationUrl: string;
   /** Lifetime of the link in hours, shown in the email (`EMAIL_VERIFICATION_TTL_HOURS`). Default 24 (§2.5). */
   expiresInHours?: number;
+  /** Teacher (default) or student registration (Sprint 3 §P): only the wording changes. */
+  audience?: "teacher" | "student";
 }
 
 /** What every provider hands to its transport: the Arabic template of T-14 (§12 L-5). */
@@ -25,6 +27,7 @@ export function renderVerificationMessage(message: VerificationEmail): RenderedE
     fullName: message.fullName ?? "",
     verificationUrl: message.verificationUrl,
     expiresInHours: message.expiresInHours ?? 24,
+    ...(message.audience ? { audience: message.audience } : {}),
   });
 }
 

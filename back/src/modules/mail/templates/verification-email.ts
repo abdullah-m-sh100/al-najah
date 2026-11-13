@@ -39,6 +39,8 @@ export interface VerificationEmailInput {
   verificationUrl: string;
   /** Lifetime of the link (`EMAIL_VERIFICATION_TTL_HOURS`). */
   expiresInHours: number;
+  /** Which registration the link completes (Sprint 3 §P). Default `teacher`: the Sprint 1 text, unchanged. */
+  audience?: "teacher" | "student";
 }
 
 export interface RenderedEmail {
@@ -120,11 +122,14 @@ export function renderVerificationEmail(input: VerificationEmailInput): Rendered
   const validity = arabicValidity(input.expiresInHours);
 
   const greeting = name === "" ? "مرحبًا بك،" : `مرحبًا ${name}،`;
-  const intro = `تلقينا طلبًا لإنشاء حساب معلم في ${PLATFORM_NAME} باستخدام هذا البريد الإلكتروني. قبل المتابعة نحتاج إلى التأكد من أن هذا البريد يخصّك.`;
+  const student = input.audience === "student";
+  const intro = `تلقينا طلبًا لإنشاء حساب ${student ? "طالب" : "معلم"} في ${PLATFORM_NAME} باستخدام هذا البريد الإلكتروني. قبل المتابعة نحتاج إلى التأكد من أن هذا البريد يخصّك.`;
   const action = "اضغط على الزر التالي لتأكيد بريدك الإلكتروني ثم أكمل بياناتك واختر كلمة المرور:";
   const buttonLabel = "إكمال التسجيل";
   const expiry = `تنبيه: صلاحية الرابط ${validity} من وقت إرسال هذه الرسالة، ويمكن استخدامه مرة واحدة فقط. إذا انتهت صلاحيته فاطلب رابطًا جديدًا من صفحة التسجيل.`;
-  const afterVerify = "لن يُنشأ حسابك إلا بعد أن تُكمل بياناتك وتختار كلمة المرور بنفسك، وبعدها ستراجع إدارة المنصة طلبك قبل تفعيل ميزات المعلم.";
+  const afterVerify = student
+    ? "لن يُنشأ حسابك إلا بعد أن تُكمل بياناتك وتختار كلمة المرور بنفسك وتُدخل رمز المجموعة الذي أعطاك إياه معلمك، وبعدها يراجع المعلم طلب انضمامك إلى المجموعة."
+    : "لن يُنشأ حسابك إلا بعد أن تُكمل بياناتك وتختار كلمة المرور بنفسك، وبعدها ستراجع إدارة المنصة طلبك قبل تفعيل ميزات المعلم.";
   const ignore = `إذا لم تطلب أنت إنشاء حساب في ${PLATFORM_NAME} فتجاهل هذه الرسالة ولا تضغط على الرابط؛ لن يتم إنشاء أي حساب ولن يتغير شيء.`;
   const fallbackText = "إن لم يعمل الزر، انسخ الرابط الموجود في النسخة النصية من هذه الرسالة والصقه في المتصفح.";
   const footer = `${PLATFORM_NAME} — منصة تعليمية للمعلمين والطلاب`;

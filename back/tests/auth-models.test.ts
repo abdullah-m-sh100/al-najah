@@ -17,7 +17,7 @@ describe("T-5: static design", () => {
     expect(TeacherProfile.collection.name).toBe("teacherProfiles");
     expect(Session.collection.name).toBe("sessions");
     expect(PendingRegistration.collection.name).toBe("pendingRegistrations");
-    expect(COLLECTIONS).toEqual({ users: "users", teacherProfiles: "teacherProfiles", sessions: "sessions", pendingRegistrations: "pendingRegistrations" });
+    expect(COLLECTIONS).toEqual({ users: "users", teacherProfiles: "teacherProfiles", sessions: "sessions", pendingRegistrations: "pendingRegistrations", studentProfiles: "studentProfiles" });
   });
 
   it("the index list equals the one the inspection tooling compares against (one source of truth)", () => {

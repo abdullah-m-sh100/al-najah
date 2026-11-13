@@ -1,5 +1,6 @@
 import type { Request, RequestHandler, Response } from "express";
 
+import { hashVerificationToken } from "../modules/auth/verification-token.js";
 import { sendError } from "../utils/api-response.js";
 
 /**
@@ -165,6 +166,18 @@ export function createAuthRateLimiters(now?: () => number) {
     /** Contract v0.4 §2.10: each valid attempt hashes a password, so it has its own IP limit. */
     completeRegistration: createRateLimiter({ ...common, name: "complete-registration", windowMs: HOUR, max: 20 }),
     resendVerification: createRateLimiter({ ...common, name: "resend-verification", windowMs: HOUR, max: 5 }),
+    /** Sprint 3 §P (plan §7): the student registration steps get the same budgets as the teacher ones. */
+    studentRegister: createRateLimiter({ ...common, name: "student-register", windowMs: HOUR, max: 5 }),
+    studentCompleteRegistration: createRateLimiter({ ...common, name: "student-complete-registration", windowMs: HOUR, max: 20 }),
+    studentRegistrationStatus: createRateLimiter({
+      name: "student-registration-status",
+      windowMs: MINUTE,
+      max: 60,
+      key: ipKey,
+      methods: ["GET"],
+      exactMountOnly: true,
+      ...(now ? { now } : {}),
+    }),
     logout: createRateLimiter({ ...common, name: "logout", windowMs: MINUTE, max: 120 }),
     me: createRateLimiter({
       name: "me",
@@ -228,8 +241,60 @@ export function createTeacherGroupRateLimiters(now?: () => number) {
   const clock = now ? { now } : {};
   return {
     read: createRateLimiter({ name: "teacher-read", windowMs: MINUTE, max: 120, key: authenticatedUserKey, methods: ["GET", "HEAD"], ...clock }),
+    /** Mounted on `POST /groups` only (membership decisions have their own budget). */
     create: createRateLimiter({ name: "teacher-group-create", windowMs: HOUR, max: 20, key: authenticatedUserKey, methods: ["POST"], ...clock }),
+    /** Approve / reject / remove (plan §7): 60 per minute per teacher — a class can be admitted quickly, scripts cannot flood. */
+    decide: createRateLimiter({ name: "teacher-membership-decide", windowMs: MINUTE, max: 60, key: authenticatedUserKey, methods: ["POST"], ...clock }),
   };
 }
 
 export type TeacherGroupRateLimiters = ReturnType<typeof createTeacherGroupRateLimiters>;
+
+/**
+ * Approved-student API (Sprint 3 §P, plan §7), per authenticated student, in memory (OD-05): reads 120 per minute;
+ * writes (join, leave) 30 per hour. Failed group codes have their own budgets ({@link createGroupCodeLimiters}).
+ */
+export function createStudentRateLimiters(now?: () => number) {
+  const clock = now ? { now } : {};
+  return {
+    read: createRateLimiter({ name: "student-read", windowMs: MINUTE, max: 120, key: authenticatedUserKey, methods: ["GET", "HEAD"], ...clock }),
+    write: createRateLimiter({ name: "student-write", windowMs: HOUR, max: 30, key: authenticatedUserKey, methods: ["POST"], ...clock }),
+  };
+}
+
+export type StudentRateLimiters = ReturnType<typeof createStudentRateLimiters>;
+
+/** Set by a route when its answer is `INVALID_GROUP_CODE`: what the code-attempt limiters count. */
+export const GROUP_CODE_FAILURE = "groupCodeFailure";
+export const markGroupCodeFailure = (res: Response): void => {
+  res.locals[GROUP_CODE_FAILURE] = true;
+};
+const isGroupCodeFailure = (res: Response): boolean => res.locals[GROUP_CODE_FAILURE] === true;
+
+/**
+ * The identity a group-code attempt is charged to (OD-S3-09): the authenticated account (validated by `requireAuth`),
+ * otherwise — registration completion, before any account exists — the pending registration, identified by the hash of
+ * the verification token in the body (a server-issued secret, never a client-chosen id). `null` = no identity.
+ */
+export function groupCodeIdentityKey(req: Request): string | null {
+  const user = authenticatedUserKey(req);
+  if (user) return user;
+  const token = (req.body as { token?: unknown } | undefined)?.token;
+  return typeof token === "string" && token.length > 0 && token.length <= 512 ? `registration:${hashVerificationToken(token)}` : null;
+}
+
+/**
+ * Failed group-code attempts (OD-S3-09): 10 per hour per IP AND 10 per hour per identity — independent budgets. ONE
+ * instance must be shared by every route that accepts a code (registration completion and join), so the IP budget is
+ * one budget. Counted on arrival (parallel guesses cannot overrun it) and given back unless the answer was
+ * `INVALID_GROUP_CODE`. In memory: per process, not shared between instances (OD-05).
+ */
+export function createGroupCodeLimiters(now?: () => number) {
+  const common = { windowMs: HOUR, max: 10, methods: ["POST"], countOn: "failure", isFailure: isGroupCodeFailure, ...(now ? { now } : {}) } as const;
+  return {
+    perIp: createRateLimiter({ ...common, name: "group-code-ip", key: ipKey }),
+    perIdentity: createRateLimiter({ ...common, name: "group-code-identity", key: groupCodeIdentityKey }),
+  };
+}
+
+export type GroupCodeLimiters = ReturnType<typeof createGroupCodeLimiters>;

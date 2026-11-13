@@ -1,9 +1,11 @@
 import { AppError } from "../../utils/app-error.js";
 import { logger } from "../../utils/logger.js";
 import { buildVerificationUrl, type MailService } from "../mail/index.js";
+import type { RegistrationRole } from "./auth.constants.js";
 import { systemClock, type Clock } from "./clock.js";
 import type { PendingRegistrationRepository } from "./pending-registration.repository.js";
 import type { RegistrationRepository } from "./registration.repository.js";
+import { assertStudentRegistrationOpen } from "./student-registration.policy.js";
 import { generateVerificationToken, hashVerificationToken } from "./verification-token.js";
 
 /**
@@ -23,6 +25,8 @@ export interface PendingDeps {
   frontendUrl: string;
   /** `EMAIL_VERIFICATION_TTL_HOURS`. */
   verificationTtlHours: number;
+  /** `STUDENT_REGISTRATION_ENABLED` (Sprint 3 §P.2). Absent = closed. */
+  studentRegistrationEnabled?: boolean;
 }
 
 export interface RequestResult {
@@ -35,11 +39,15 @@ export interface RequestResult {
 
 export interface TokenCheckResult {
   email: string;
-  role: "teacher";
+  role: RegistrationRole;
 }
 
 export interface PendingRegistrationService {
-  requestVerification(email: string): Promise<RequestResult>;
+  /**
+   * `role` is the registration the request is for (teacher or student register). A resend passes none: an open record
+   * keeps its role, and with no record the Sprint 1 behaviour is unchanged (a teacher challenge).
+   */
+  requestVerification(email: string, role?: RegistrationRole): Promise<RequestResult>;
   checkToken(token: string): Promise<TokenCheckResult>;
 }
 
@@ -56,13 +64,15 @@ export const tokenExpired = () => new AppError(400, "VERIFICATION_TOKEN_EXPIRED"
 
 export function createPendingRegistrationService(deps: PendingDeps): PendingRegistrationService {
   const now = deps.now ?? systemClock;
+  const studentsOpen = deps.studentRegistrationEnabled === true;
 
-  function deliver(email: string, token: string): Promise<void> {
+  function deliver(email: string, token: string, role: RegistrationRole): Promise<void> {
     return deps.mail
       .sendVerificationEmail({
         to: email,
         verificationUrl: buildVerificationUrl(deps.frontendUrl, token),
         expiresInHours: deps.verificationTtlHours,
+        ...(role === "student" ? { audience: "student" as const } : {}),
       })
       .catch((error: unknown) => {
         // Best effort. No token, link or address in the log.
@@ -71,7 +81,7 @@ export function createPendingRegistrationService(deps: PendingDeps): PendingRegi
   }
 
   return {
-    async requestVerification(email) {
+    async requestVerification(email, requestedRole) {
       // A registered address (any status, legacy included, any letter case) is never touched and never disclosed.
       if (await deps.users.emailTaken(email)) return { delivery: null };
 
@@ -82,10 +92,14 @@ export function createPendingRegistrationService(deps: PendingDeps): PendingRegi
 
       const existing = await deps.pending.findByEmail(email);
 
+      const role: RegistrationRole = requestedRole ?? existing?.role ?? "teacher";
+      // A resend of a student challenge while student registration is closed sends nothing (and says nothing).
+      if (role === "student" && !studentsOpen) return { delivery: null };
+
       if (!existing) {
         // The unique index on email makes this race-safe: of simultaneous requests one inserts, the others see `false`.
-        const inserted = await deps.pending.insert({ email, tokenHash, expiresAt, lastSentAt: at, sendCount: 1, windowStartedAt: at });
-        return { delivery: inserted ? deliver(email, token) : null };
+        const inserted = await deps.pending.insert({ email, role, tokenHash, expiresAt, lastSentAt: at, sendCount: 1, windowStartedAt: at });
+        return { delivery: inserted ? deliver(email, token, role) : null };
       }
 
       // An existing record (open or expired) is replaced only inside the per-email limits; an expired one never
@@ -96,13 +110,14 @@ export function createPendingRegistrationService(deps: PendingDeps): PendingRegi
       if (sentInWindow >= RESEND_MAX_PER_WINDOW) return { delivery: null };
 
       const rotated = await deps.pending.rotate(email, existing.lastSentAt, {
+        role,
         tokenHash,
         expiresAt,
         lastSentAt: at,
         sendCount: sentInWindow + 1,
         windowStartedAt: windowOpen ? existing.windowStartedAt : at,
       });
-      return { delivery: rotated ? deliver(email, token) : null };
+      return { delivery: rotated ? deliver(email, token, role) : null };
     },
 
     async checkToken(token) {
@@ -111,7 +126,9 @@ export function createPendingRegistrationService(deps: PendingDeps): PendingRegi
       // An account that now owns the email makes the link useless: it must not invite a second registration.
       if (await deps.users.emailTaken(found.email)) throw tokenInvalid();
       if (now() >= found.expiresAt) throw tokenExpired();
-      return { email: found.email, role: "teacher" };
+      // A student link is only useful while student registration is open (re-checked at completion too).
+      if (found.role === "student") assertStudentRegistrationOpen(studentsOpen);
+      return { email: found.email, role: found.role };
     },
   };
 }

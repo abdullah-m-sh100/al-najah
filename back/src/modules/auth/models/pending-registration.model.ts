@@ -1,6 +1,6 @@
 import mongoose, { model, Schema, type HydratedDocument, type Model } from "mongoose";
 
-import { COLLECTIONS, EMAIL_PATTERN, LIMITS, SCHEMA_VERSION } from "../auth.constants.js";
+import { COLLECTIONS, EMAIL_PATTERN, LIMITS, REGISTRATION_ROLES, SCHEMA_VERSION, type RegistrationRole } from "../auth.constants.js";
 import { PENDING_REGISTRATION_INDEXES, toSchemaIndexArgs } from "../auth-indexes.js";
 import { baseSchemaOptions, stripSensitive } from "./model-options.js";
 
@@ -11,10 +11,13 @@ const SHA256_HEX = /^[0-9a-f]{64}$/;
  * `pendingRegistrations` (contract v0.4 §6.3a, decision D-21): an email-ownership challenge that has not been
  * completed. It is NOT a user — it cannot log in — and it deliberately has no password, name, phone, profile or
  * user reference, so nothing an unverified requester sends is ever stored (invariant I-3).
+ *
+ * `role` (Sprint 3 §P): which completion form the link opens. It is the role of the LATEST request for the address
+ * (a new request replaces the token and the role, exactly as a resend replaces the token); a resend keeps it.
  */
 export interface PendingRegistrationRecord {
   email: string;
-  role: "teacher";
+  role: RegistrationRole;
   tokenHash: string;
   expiresAt: Date;
   lastSentAt: Date;
@@ -34,7 +37,7 @@ const pendingRegistrationSchema = new Schema<PendingRegistrationRecord>(
       maxlength: LIMITS.email.max,
       validate: { validator: (value: string) => EMAIL_PATTERN.test(value), message: "email is not valid" },
     },
-    role: { type: String, required: true, enum: ["teacher"], immutable: true },
+    role: { type: String, required: true, enum: REGISTRATION_ROLES },
     tokenHash: {
       type: String,
       required: true,

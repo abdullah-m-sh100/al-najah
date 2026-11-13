@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import type { FieldIssueCode } from "../../types/api.js";
 import { fieldIssueMessage } from "../../utils/validation.js";
-import { GRADE_LEVELS, LIMITS, E164_PATTERN, type GradeLevel } from "./auth.constants.js";
+import { GRADE_LEVELS, LIMITS, E164_PATTERN, STUDENT_AGE_CATEGORIES, type GradeLevel, type StudentAgeCategory } from "./auth.constants.js";
 
 /**
  * Request validation for the registration endpoints (contract §4.1–§4.3, F-1 issue codes, AC-REG-07, AC-VER-04).
@@ -158,9 +158,10 @@ export const completeRegistrationSchema = z.strictObject({
 export type CompleteRegistrationInput = z.output<typeof completeRegistrationSchema>;
 
 /** §2.7.4: the password must not equal the email's local part or the phone's digits (case-insensitive for the email). */
-export function passwordEqualsIdentity(password: string, email: string, phone: string): boolean {
+export function passwordEqualsIdentity(password: string, email: string, phone: string | null): boolean {
   const localPart = email.split("@")[0] ?? "";
-  return password.toLowerCase() === localPart || password === phone.replace(/\D/g, "");
+  const digits = phone === null ? "" : phone.replace(/\D/g, "");
+  return password.toLowerCase() === localPart || (digits !== "" && password === digits);
 }
 
 /** `POST /auth/verify-email` (§4.2): a non-empty string; whether it is a real token is decided later. */
@@ -199,3 +200,55 @@ export type AdminBootstrapInput = z.output<typeof adminBootstrapSchema>;
 
 /** The non-secret part of the bootstrap input, validated before any password is asked for (dry run). */
 export const adminBootstrapIdentitySchema = z.strictObject({ email: emailField, fullName });
+
+// ------------------------------------------------------------------ students (Sprint 3 contract §P)
+
+/**
+ * The declared age category, required at both student steps: `adult` | `minor_13_17` | `under_13`. Anything else
+ * (absent, another string, a number) is a validation error; the service then refuses every value but `adult` with
+ * `403 STUDENT_REGISTRATION_UNAVAILABLE`. A self-declaration, never called verified age (OD-S3-03).
+ */
+const ageCategory = z.string().transform((raw, ctx): StudentAgeCategory => {
+  if (!(STUDENT_AGE_CATEGORIES as readonly string[]).includes(raw)) fail(ctx, "invalid_enum");
+  return raw as StudentAgeCategory;
+});
+
+/**
+ * `POST /auth/student/register`: the email and the age category, nothing else (no password, name, birth date,
+ * guardian or consent field: `unrecognized_key`).
+ */
+export const registerStudentSchema = z.strictObject({ email: emailField, ageCategory });
+export type RegisterStudentInput = z.output<typeof registerStudentSchema>;
+
+/** OD-S3-02: optional. Absent, `null` or blank → `null`; otherwise E.164 like the teacher phone. */
+const optionalPhone = z
+  .string()
+  .nullable()
+  .optional()
+  .transform((raw, ctx) => {
+    if (raw === undefined || raw === null || raw.trim() === "") return null;
+    const value = raw.trim();
+    if (!E164_PATTERN.test(value)) fail(ctx, "invalid_phone");
+    return value;
+  });
+
+/**
+ * The group code as typed. Only its type and a sanity length are checked here: whether it is a real code is decided
+ * by the service, which answers malformed and unknown codes with the SAME generic `INVALID_GROUP_CODE` (§P.5).
+ */
+export const groupCodeInput = z.string().transform((raw, ctx) => {
+  if (raw.trim() === "") fail(ctx, "required");
+  else if (raw.length > 64) fail(ctx, "too_long");
+  return raw;
+});
+
+/** `POST /auth/student/complete-registration`. The email comes from the token, as for teachers. */
+export const completeStudentRegistrationSchema = z.strictObject({
+  token: z.string().min(1),
+  ageCategory,
+  fullName,
+  password,
+  phone: optionalPhone,
+  groupCode: groupCodeInput,
+});
+export type CompleteStudentRegistrationInput = z.output<typeof completeStudentRegistrationSchema>;

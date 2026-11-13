@@ -6,7 +6,7 @@ import { configureTrustProxy } from "./config/trust-proxy.js";
 import { ADMIN_MOUNT_PATH, AUTH_MOUNT_PATH, configureBodyParsers, TEACHER_MOUNT_PATH } from "./middlewares/body-parsers.js";
 import { errorHandler } from "./middlewares/error-handler.js";
 import { notFoundHandler } from "./middlewares/not-found.js";
-import { createAuthRateLimiters } from "./middlewares/rate-limit.js";
+import { createAuthRateLimiters, createGroupCodeLimiters, type GroupCodeLimiters } from "./middlewares/rate-limit.js";
 import { noStore, originGuard, requireJsonContentType } from "./middlewares/security.js";
 import type { AdminRateLimiters, TeacherGroupRateLimiters } from "./middlewares/rate-limit.js";
 import type { TeacherApprovalService } from "./modules/admin/teacher-approval.service.js";
@@ -25,6 +25,10 @@ export interface AppOptions {
   teacherGroups?: TeacherGroupsService;
   /** Replaces the per-teacher rate limiters (tests: a clock). */
   teacherRateLimiters?: TeacherGroupRateLimiters;
+  /** Clock of the IP-level `/auth` limiters (tests only; default `Date.now`). */
+  authRateLimiterNow?: () => number;
+  /** Replaces the failed group-code budgets shared by registration completion and joining (tests: a clock). */
+  groupCodeLimiters?: GroupCodeLimiters;
 }
 
 export function createApp(options: AppOptions = {}): Express {
@@ -63,18 +67,24 @@ export function createApp(options: AppOptions = {}): Express {
 
   // IP-level limits (§2.10). Mounted with `app.use` so they stay middleware (not routes): the
   // GET allow-list of §2.11.3 S-3 is about routes. Each limiter filters by method and exact path.
-  const limits = createAuthRateLimiters();
+  const limits = createAuthRateLimiters(options.authRateLimiterNow);
   app.use(`${AUTH_MOUNT_PATH}/teacher/register`, limits.register.middleware);
   app.use(`${AUTH_MOUNT_PATH}/verify-email`, limits.verifyEmail.middleware);
   app.use(`${AUTH_MOUNT_PATH}/teacher/complete-registration`, limits.completeRegistration.middleware);
   app.use(`${AUTH_MOUNT_PATH}/resend-verification`, limits.resendVerification.middleware);
+  app.use(`${AUTH_MOUNT_PATH}/student/register`, limits.studentRegister.middleware);
+  app.use(`${AUTH_MOUNT_PATH}/student/complete-registration`, limits.studentCompleteRegistration.middleware);
+  app.use(`${AUTH_MOUNT_PATH}/student/registration-status`, limits.studentRegistrationStatus.middleware);
   app.use(`${AUTH_MOUNT_PATH}/login`, limits.login.middleware);
   app.use(`${AUTH_MOUNT_PATH}/logout`, limits.logout.middleware);
   app.use(`${AUTH_MOUNT_PATH}/me`, limits.me.middleware);
 
   configureBodyParsers(app);
 
-  app.use("/api/v1", createApiV1Router(options.auth, { loginPerEmail: limits.loginPerEmail.middleware }, options.adminTeachers, options.adminRateLimiters, {
+  // One instance for every route that accepts a group code (OD-S3-09: one IP budget).
+  const groupCode = options.groupCodeLimiters ?? createGroupCodeLimiters();
+
+  app.use("/api/v1", createApiV1Router(options.auth, { loginPerEmail: limits.loginPerEmail.middleware, groupCode }, options.adminTeachers, options.adminRateLimiters, {
       ...(options.teacherGroups ? { groups: options.teacherGroups } : {}),
       ...(options.teacherRateLimiters ? { limits: options.teacherRateLimiters } : {}),
     }));

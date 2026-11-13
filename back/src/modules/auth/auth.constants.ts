@@ -45,7 +45,21 @@ export const COLLECTIONS = {
   sessions: "sessions",
   /** Email-first registration (contract v0.4 §6.3a): an email-ownership challenge, NOT a user. */
   pendingRegistrations: "pendingRegistrations",
+  /** Sprint 3 contract §P: the minimal student profile (age assurance record). */
+  studentProfiles: "studentProfiles",
 } as const;
+
+/** Roles that can register through the email-first flow (Sprint 3 contract §P). */
+export const REGISTRATION_ROLES = ["teacher", "student"] as const;
+export type RegistrationRole = (typeof REGISTRATION_ROLES)[number];
+
+/**
+ * Student age categories (Sprint 3 contract §P.2, OD-S3-03). Only `adult` may register; `minor_13_17` needs verified
+ * guardian consent (not implemented) and `under_13` independent registration is prohibited. Both are refused in code.
+ */
+export const STUDENT_AGE_CATEGORIES = ["adult", "minor_13_17", "under_13"] as const;
+export type StudentAgeCategory = (typeof STUDENT_AGE_CATEGORIES)[number];
+export const ALLOWED_STUDENT_AGE_CATEGORIES: readonly StudentAgeCategory[] = ["adult"];
 
 /** E.164: `+`, first digit 1-9, 8-15 digits in total after the plus (§4.1). */
 export const E164_PATTERN = /^\+[1-9]\d{7,14}$/;
