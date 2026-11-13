@@ -1,12 +1,14 @@
 import { Router } from "express";
 
-import type { AdminRateLimiters, TeacherGroupRateLimiters } from "../middlewares/rate-limit.js";
+import type { AdminRateLimiters, GroupCodeLimiters, StudentRateLimiters, TeacherGroupRateLimiters } from "../middlewares/rate-limit.js";
 import { createAdminRouter } from "./admin/admin.routes.js";
 import { createTeacherApprovalService, type TeacherApprovalService } from "./admin/teacher-approval.service.js";
 import { createAuthRouter, createAuthServices, type AuthRouterOptions, type AuthServices } from "./auth/auth.routes.js";
 import { createTeacherRouter } from "./groups/teacher-groups.routes.js";
 import { createTeacherGroupsService, type TeacherGroupsService } from "./groups/teacher-groups.service.js";
 import { healthRouter } from "./health/health.routes.js";
+import { createMembershipsService, type MembershipsService } from "./memberships/memberships.service.js";
+import { createStudentRouter } from "./memberships/student.routes.js";
 
 /**
  * Aggregates all feature routers. Mounted at /api/v1 by app.ts.
@@ -19,11 +21,15 @@ export function createApiV1Router(
   teachers: TeacherApprovalService = createTeacherApprovalService({ sessions: auth.sessions }),
   adminLimits?: AdminRateLimiters,
   teacher: { groups?: TeacherGroupsService; limits?: TeacherGroupRateLimiters } = {},
+  student: { memberships?: MembershipsService; limits?: StudentRateLimiters; codeLimits?: GroupCodeLimiters } = {},
 ): Router {
+  // ONE memberships service for both sides, so a teacher decision and a student action share the same rules.
+  const memberships = student.memberships ?? createMembershipsService();
   const router = Router();
   router.use("/health", healthRouter);
   router.use("/auth", createAuthRouter(auth, authOptions));
   router.use("/admin", createAdminRouter(auth.auth, teachers, adminLimits));
-  router.use("/teacher", createTeacherRouter(auth.auth, teacher.groups ?? createTeacherGroupsService(), teacher.limits));
+  router.use("/teacher", createTeacherRouter(auth.auth, teacher.groups ?? createTeacherGroupsService(), teacher.limits, memberships));
+  router.use("/student", createStudentRouter(auth.auth, memberships, student.limits, student.codeLimits ?? authOptions.groupCode));
   return router;
 }

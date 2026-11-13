@@ -1,0 +1,231 @@
+import { Types } from "mongoose";
+
+import { logger } from "../../utils/logger.js";
+import { AppError } from "../../utils/app-error.js";
+import { SCHEMA_VERSION } from "../auth/auth.constants.js";
+import { systemClock, type Clock } from "../auth/clock.js";
+import { StudentProfile } from "../auth/models/student-profile.model.js";
+import { User } from "../auth/models/user.model.js";
+import { GROUP_SCHEMA_VERSION } from "../groups/group.constants.js";
+import { findJoinableGroup as defaultFindJoinableGroup, type JoinableGroup } from "../groups/group-lookup.js";
+import { Group } from "../groups/models/group.model.js";
+import { MEMBERSHIP_HISTORY_MAX, MEMBERSHIP_SCHEMA_VERSION, type MembershipStatus } from "./membership.constants.js";
+import { invalidGroupCode, membershipConflict, membershipNotFound, studentProfileMissing } from "./membership.errors.js";
+import { toStudentMembership, toTeacherMembership, type StudentMembershipDto, type TeacherMembershipDto } from "./membership.mapper.js";
+import { requestMembership, type MembershipLean, type RequestOutcome } from "./membership-requests.js";
+import type { StudentListQuery, TeacherListQuery } from "./memberships.schemas.js";
+import { Membership } from "./models/membership.model.js";
+import { createStudentIndexGuard } from "./student-index-guard.js";
+
+/**
+ * Group memberships (Sprint 3 contract §P, plan §5–§8).
+ *
+ * OWNERSHIP. The student is always the session's user (`studentId` in every student filter); the teacher is always the
+ * session's user (`teacherId` — copied from the stored group at creation — in every teacher filter). A membership or
+ * group that is not the caller's is indistinguishable from a missing one (`404`).
+ *
+ * ATOMICITY. Every transition is ONE conditional `findOneAndUpdate` whose filter holds the expected status and the
+ * caller's ownership. Of concurrent requests exactly one matches; the others are answered `409 MEMBERSHIP_STATUS_CONFLICT`
+ * with the status as it is now. Reads before an update never decide anything. No transaction is used or claimed.
+ *
+ * NOTIFICATION (OD-S3-08). Only the request whose update matched calls the notifier, AFTER the update, with the persisted
+ * records. A failed notification is logged by ids and never undoes, retries or changes the answer.
+ */
+
+export interface Pagination {
+  page: number;
+  pageSize: number;
+  total: number;
+  totalPages: number;
+}
+
+export type DecisionKind = "approved" | "rejected";
+
+/** What a decision notification is built from: persisted data only. */
+export interface MembershipDecisionEvent {
+  decision: DecisionKind;
+  membershipId: Types.ObjectId;
+  studentId: Types.ObjectId;
+  groupId: Types.ObjectId;
+  reason: string | null;
+}
+
+export type MembershipDecisionNotifier = (event: MembershipDecisionEvent) => Promise<void>;
+
+export interface MembershipsService {
+  listForStudent(studentId: Types.ObjectId, query: StudentListQuery): Promise<{ memberships: StudentMembershipDto[]; pagination: Pagination }>;
+  join(studentId: Types.ObjectId, rawCode: string): Promise<{ outcome: RequestOutcome; membership: StudentMembershipDto }>;
+  leave(studentId: Types.ObjectId, membershipId: string): Promise<StudentMembershipDto>;
+  listForTeacher(teacherId: Types.ObjectId, groupId: string, query: TeacherListQuery): Promise<{ memberships: TeacherMembershipDto[]; pagination: Pagination }>;
+  approve(teacherId: Types.ObjectId, membershipId: string): Promise<TeacherMembershipDto>;
+  reject(teacherId: Types.ObjectId, membershipId: string, reason: string | null): Promise<TeacherMembershipDto>;
+  remove(teacherId: Types.ObjectId, membershipId: string): Promise<TeacherMembershipDto>;
+}
+
+export interface MembershipsServiceOptions {
+  now?: Clock;
+  /** Index readiness (503); default: the real probe, cached once positive. */
+  ensureIndexes?: () => Promise<void>;
+  findJoinableGroup?: (rawCode: string) => Promise<JoinableGroup | null>;
+  /** Called after a committed approval or rejection. Default: nothing (Phase 6 wires the mail service). */
+  notify?: MembershipDecisionNotifier;
+}
+
+const MINE = { schemaVersion: MEMBERSHIP_SCHEMA_VERSION } as const;
+type StudentLean = { _id: Types.ObjectId; fullName: string; email: string };
+type GroupLean = { _id: Types.ObjectId; name: string };
+
+const errorName = (error: unknown): string => (error instanceof Error ? error.name : "UnknownError");
+
+export function createMembershipsService(options: MembershipsServiceOptions = {}): MembershipsService {
+  const now = options.now ?? systemClock;
+  const ensureIndexes = options.ensureIndexes ?? createStudentIndexGuard();
+  const lookup = options.findJoinableGroup ?? defaultFindJoinableGroup;
+  const notify = options.notify ?? (async () => undefined);
+
+  async function groupNames(ids: Types.ObjectId[]): Promise<Map<string, GroupLean>> {
+    const groups = ids.length
+      ? await Group.find({ _id: { $in: ids }, schemaVersion: GROUP_SCHEMA_VERSION }).select("name").lean<GroupLean[]>()
+      : [];
+    return new Map(groups.map((group) => [group._id.toString(), group]));
+  }
+
+  async function studentView(membership: MembershipLean): Promise<StudentMembershipDto> {
+    const group = (await groupNames([membership.groupId])).get(membership.groupId.toString());
+    return toStudentMembership(membership, group ?? { _id: membership.groupId, name: "" });
+  }
+
+  async function teacherView(membership: MembershipLean): Promise<TeacherMembershipDto> {
+    const student = await User.findOne({ _id: membership.studentId, schemaVersion: SCHEMA_VERSION }).select("fullName email").lean<StudentLean>();
+    return toTeacherMembership(membership, student ?? { fullName: "", email: "" });
+  }
+
+  /** The teacher-side transitions. `from` is the only status the update may start from. */
+  async function decide(
+    teacherId: Types.ObjectId,
+    membershipId: string,
+    from: MembershipStatus,
+    set: Record<string, unknown>,
+    historyReason: string | null,
+  ): Promise<MembershipLean> {
+    const _id = new Types.ObjectId(membershipId);
+    const at = now();
+    const to = set.status as MembershipStatus;
+    const updated = await Membership.findOneAndUpdate(
+      { _id, teacherId, ...MINE, status: from },
+      {
+        $set: { ...set, statusChangedAt: at, statusChangedBy: teacherId },
+        $push: { history: { $each: [{ status: to, at, actor: "teacher", reason: historyReason }], $slice: -MEMBERSHIP_HISTORY_MAX } },
+      },
+      { returnDocument: "after", runValidators: true },
+    ).lean<MembershipLean>();
+    if (updated) {
+      logger.info(`memberships.${to === "removed" ? "removed" : to} membershipId=${membershipId} teacherId=${teacherId.toString()}`);
+      return updated;
+    }
+    const current = await Membership.findOne({ _id, teacherId, ...MINE }).select("status").lean<{ status: MembershipStatus }>();
+    if (!current) throw membershipNotFound();
+    throw membershipConflict(current.status);
+  }
+
+  async function afterDecision(membership: MembershipLean, decision: DecisionKind): Promise<void> {
+    try {
+      await notify({
+        decision,
+        membershipId: membership._id,
+        studentId: membership.studentId,
+        groupId: membership.groupId,
+        reason: decision === "rejected" ? (membership.rejectionReason ?? null) : null,
+      });
+    } catch (error) {
+      logger.error(`memberships.notification_failed membershipId=${membership._id.toString()} decision=${decision} error=${errorName(error)}`);
+    }
+  }
+
+  return {
+    async listForStudent(studentId, { status, page, pageSize }) {
+      const filter = { studentId, ...MINE, ...(status ? { status } : {}) };
+      const [total, rows] = await Promise.all([
+        Membership.countDocuments(filter),
+        Membership.find(filter).sort({ requestedAt: -1, _id: -1 }).skip((page - 1) * pageSize).limit(pageSize).lean<MembershipLean[]>(),
+      ]);
+      const names = await groupNames(rows.map((row) => row.groupId));
+      return {
+        memberships: rows.map((row) => toStudentMembership(row, names.get(row.groupId.toString()) ?? { _id: row.groupId, name: "" })),
+        pagination: { page, pageSize, total, totalPages: Math.ceil(total / pageSize) },
+      };
+    },
+
+    async join(studentId, rawCode) {
+      await ensureIndexes();
+      // Only an account created by the adult flow (with its age record) may request access (fail closed).
+      if ((await StudentProfile.exists({ userId: studentId, schemaVersion: SCHEMA_VERSION })) === null) {
+        logger.error(`memberships.integrity.missing_student_profile studentId=${studentId.toString()}`);
+        throw studentProfileMissing();
+      }
+      const group = await lookup(rawCode);
+      if (!group) throw invalidGroupCode();
+      const { outcome, membership } = await requestMembership(studentId, group, now());
+      if (outcome !== "existing") logger.info(`memberships.requested membershipId=${membership._id.toString()} outcome=${outcome}`);
+      return { outcome, membership: toStudentMembership(membership, { _id: group.id, name: group.name }) };
+    },
+
+    async leave(studentId, membershipId) {
+      const _id = new Types.ObjectId(membershipId);
+      const at = now();
+      const updated = await Membership.findOneAndUpdate(
+        { _id, studentId, ...MINE, status: "approved" },
+        {
+          $set: { status: "removed", removedBy: "student", statusChangedAt: at, statusChangedBy: studentId },
+          $push: { history: { $each: [{ status: "removed", at, actor: "student" }], $slice: -MEMBERSHIP_HISTORY_MAX } },
+        },
+        { returnDocument: "after", runValidators: true },
+      ).lean<MembershipLean>();
+      if (updated) {
+        logger.info(`memberships.left membershipId=${membershipId}`);
+        return studentView(updated);
+      }
+      const current = await Membership.findOne({ _id, studentId, ...MINE }).select("status").lean<{ status: MembershipStatus }>();
+      if (!current) throw membershipNotFound();
+      throw membershipConflict(current.status);
+    },
+
+    async listForTeacher(teacherId, groupId, { status, page, pageSize }) {
+      const groupObjectId = new Types.ObjectId(groupId);
+      // The group must be the caller's: a foreign group is answered exactly like a missing one.
+      if ((await Group.exists({ _id: groupObjectId, teacherId, schemaVersion: GROUP_SCHEMA_VERSION })) === null) {
+        throw new AppError(404, "NOT_FOUND", "Group not found");
+      }
+      const filter = { groupId: groupObjectId, teacherId, ...MINE, status };
+      const [total, rows] = await Promise.all([
+        Membership.countDocuments(filter),
+        Membership.find(filter).sort({ requestedAt: -1, _id: -1 }).skip((page - 1) * pageSize).limit(pageSize).lean<MembershipLean[]>(),
+      ]);
+      const students = rows.length
+        ? await User.find({ _id: { $in: rows.map((row) => row.studentId) }, schemaVersion: SCHEMA_VERSION }).select("fullName email").lean<StudentLean[]>()
+        : [];
+      const byId = new Map(students.map((student) => [student._id.toString(), student]));
+      return {
+        memberships: rows.map((row) => toTeacherMembership(row, byId.get(row.studentId.toString()) ?? { fullName: "", email: "" })),
+        pagination: { page, pageSize, total, totalPages: Math.ceil(total / pageSize) },
+      };
+    },
+
+    async approve(teacherId, membershipId) {
+      const updated = await decide(teacherId, membershipId, "pending", { status: "approved", removedBy: null, rejectionReason: null }, null);
+      await afterDecision(updated, "approved");
+      return teacherView(updated);
+    },
+
+    async reject(teacherId, membershipId, reason) {
+      const updated = await decide(teacherId, membershipId, "pending", { status: "rejected", removedBy: null, rejectionReason: reason }, reason);
+      await afterDecision(updated, "rejected");
+      return teacherView(updated);
+    },
+
+    async remove(teacherId, membershipId) {
+      const updated = await decide(teacherId, membershipId, "approved", { status: "removed", removedBy: "teacher" }, null);
+      return teacherView(updated);
+    },
+  };
+}

@@ -74,7 +74,7 @@ const ARABIC_LETTER = /(?=\p{L})\p{Script=Arabic}/u;
  * login. Trimmed; 1–500 characters; no control characters except a line feed; it must contain Arabic letters,
  * because the platform speaks Arabic only. Absent or `null` = no reason.
  */
-const reason = z
+export const optionalArabicReason = z
   .string()
   .nullable()
   .optional()
@@ -89,4 +89,4 @@ const reason = z
   });
 
 /** `POST /admin/teachers/:id/reject`. */
-export const rejectTeacherSchema = z.strictObject({ reason });
+export const rejectTeacherSchema = z.strictObject({ reason: optionalArabicReason });

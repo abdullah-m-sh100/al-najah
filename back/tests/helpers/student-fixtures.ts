@@ -2,7 +2,9 @@ import mongoose, { type Types } from "mongoose";
 import request from "supertest";
 
 import { createApp, type AppOptions } from "../../src/app.js";
-import { createGroupCodeLimiters } from "../../src/middlewares/rate-limit.js";
+import { createGroupCodeLimiters, createStudentRateLimiters, createTeacherGroupRateLimiters } from "../../src/middlewares/rate-limit.js";
+import { createMembershipsService, type MembershipsServiceOptions } from "../../src/modules/memberships/memberships.service.js";
+import { StudentProfile } from "../../src/modules/auth/models/student-profile.model.js";
 import { createAuthServices, type AuthServicesOptions } from "../../src/modules/auth/auth.routes.js";
 import { generateGroupCode } from "../../src/modules/groups/group-code.js";
 import { Group } from "../../src/modules/groups/models/group.model.js";
@@ -36,20 +38,33 @@ export const studentBody = (token: string, groupCode: string, overrides: Record<
 
 export interface StudentHarnessOptions extends Omit<AuthServicesOptions, "mail" | "now" | "sessions"> {
   app?: Omit<AppOptions, "auth" | "groupCodeLimiters" | "authRateLimiterNow">;
+  /** Options of the memberships service (its clock is always the harness clock). */
+  memberships?: Omit<MembershipsServiceOptions, "now">;
 }
 
 export function studentHarness(options: StudentHarnessOptions = {}) {
-  const { app: appOptions = {}, ...authOptions } = options;
+  const { app: appOptions = {}, memberships: membershipOptions = {}, ...authOptions } = options;
   const clock = fakeClock();
   let limiterMs = 0;
   const sessions = serviceWithClock({ now: clock.now });
   const mail = new InMemoryMailService();
   const auth = createAuthServices({ mail, now: clock.now, getPasswordHasher: realHasher, sessions, studentRegistrationEnabled: true, ...authOptions });
-  const app = createApp({ auth, groupCodeLimiters: createGroupCodeLimiters(() => limiterMs), authRateLimiterNow: () => limiterMs, ...appOptions });
+  const limiterClock = () => limiterMs;
+  const memberships = createMembershipsService({ now: clock.now, ...membershipOptions });
+  const app = createApp({
+    auth,
+    groupCodeLimiters: createGroupCodeLimiters(limiterClock),
+    authRateLimiterNow: limiterClock,
+    memberships,
+    studentRateLimiters: createStudentRateLimiters(limiterClock),
+    teacherRateLimiters: createTeacherGroupRateLimiters(limiterClock),
+    ...appOptions,
+  });
   const withCookie = (req: request.Test, token: string | null | undefined) => (token ? req.set("Cookie", cookieHeader(token)) : req);
   return {
     app,
     auth,
+    memberships,
     mail,
     clock,
     sessions,
@@ -99,3 +114,10 @@ export async function sessionFor(h: StudentHarness, userId: Types.ObjectId): Pro
 export const rawCollection = (name: string) => mongoose.connection.collection(name).find({}).sort({ _id: 1 }).toArray();
 export const rawStudentProfiles = () => rawCollection("studentProfiles");
 export const rawMemberships = () => rawCollection("memberships");
+
+/** An approved student created directly (with the adult profile the registration flow writes). */
+export async function adultStudent(fullName = "سارة أحمد علي", email?: string) {
+  const user = await createUser({ role: "student", status: "approved", phone: "+201112223334", fullName, ...(email ? { email } : {}) });
+  await StudentProfile.create({ userId: user._id, ageCategory: "adult", ageAssurance: "self_declared", ageDeclaredAt: new Date() });
+  return user;
+}
