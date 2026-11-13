@@ -1,11 +1,13 @@
 "use client";
 
-import { ArrowRight, Copy } from "lucide-react";
+import { ArrowRight, Copy, Users } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
 import { Alert, Button, ButtonLink, Card, Spinner } from "@/components/ui";
 import { useAuth } from "@/features/auth/components/auth-provider";
+import { MEMBERSHIP_COPY } from "@/features/memberships/copy";
+import { studentsHref } from "@/features/memberships/memberships";
 import { isApiError } from "@/lib/api-client";
 
 import { getGroup } from "../api";
@@ -96,7 +98,13 @@ export function GroupDetailsView() {
 function GroupRecord({ group }: { group: TeacherGroup }) {
   return (
     <div className="space-y-6">
-      <h1 className="text-2xl font-extrabold break-words text-primary sm:text-3xl">{group.name}</h1>
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <h1 className="min-w-0 text-2xl font-extrabold break-words text-primary sm:text-3xl">{group.name}</h1>
+        <ButtonLink href={studentsHref(group.id)} className="min-h-11">
+          <Users aria-hidden="true" className="size-4" />
+          {MEMBERSHIP_COPY.teacher.manage}
+        </ButtonLink>
+      </div>
       <InvitationCode code={group.code} />
       <Card>
         <dl className="grid gap-4 sm:grid-cols-2">

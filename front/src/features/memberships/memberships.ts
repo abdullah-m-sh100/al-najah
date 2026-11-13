@@ -145,8 +145,9 @@ export function formatWait(seconds: number): string {
   const minutes = Math.max(1, Math.ceil(seconds / 60));
   const hours = Math.floor(minutes / 60);
   const rest = minutes % 60;
-  const h = hours === 0 ? "" : hours === 1 ? "ساعة" : hours === 2 ? "ساعتين" : `${hours} ساعة`;
-  const m = rest === 0 ? "" : rest === 1 ? "دقيقة" : rest === 2 ? "دقيقتين" : `${rest} دقيقة`;
+  const unit = (n: number, one: string, two: string, few: string) => (n === 0 ? "" : n === 1 ? one : n === 2 ? two : n <= 10 ? `${n} ${few}` : `${n} ${one}`);
+  const h = unit(hours, "ساعة", "ساعتين", "ساعات");
+  const m = unit(rest, "دقيقة", "دقيقتين", "دقائق");
   return h && m ? `${h} و${m}` : h || m;
 }
 
