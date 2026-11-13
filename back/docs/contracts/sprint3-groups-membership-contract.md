@@ -4,7 +4,7 @@
 | --- | --- |
 | **Version** | 0.2 (Sprint 3 completion, 2026-11-13) — owner decisions OD-S3-01 … 12 **OWNER APPROVED**; §P binding |
 | **Builds on** | Sprint 1 Auth v0.4 and Sprint 2 Teacher Approval v1.0 — both closed for local development and **not edited** |
-| **Implemented in this version** | §A, §B (teacher groups and invitation codes), §G for the teacher routes, §J group indexes (defined; created in `alnajah_test` only) |
+| **Implemented in this version** | §A, §B (teacher groups and invitation codes), §G, §J; **§P adult student registration and memberships (IMPLEMENTED · TESTED, 2026-11-13 — evidence `docs/sprint3-final-verification.md`)** |
 | **Contract only** | §L (future content). Student registration and membership: §P (binding; implementation status in `docs/sprint3-implementation-status.md`) |
 
 Labels: **IMPLEMENTED** (code + tests) · **DECIDED** (binding, not built yet) · **PLANNED** (direction, details may change) · **OPEN DECISION** (owner, see §N). Decisions are numbered **G-D-nn**.
@@ -143,7 +143,8 @@ Sprint 1 envelopes and field-issue codes; strict bodies (`unrecognized_key`); En
 | --- | --- | --- | --- |
 | `groups` | `code_1` **unique** | the code invariant | defined (`src/modules/groups/group-indexes.ts`); built in `alnajah_test` |
 | `groups` | `teacherId_1_createdAt_-1__id_-1` | owner list, exact sort | same |
-| `memberships` | see §E | | PLANNED |
+| `studentProfiles` | `userId_1` **unique** | one profile per student | defined (`src/modules/memberships/membership-indexes.ts`); built in `alnajah_test`; **not created in `alnajah_dev`** (owner approval pending) |
+| `memberships` | `groupId_1_studentId_1` **unique**, `groupId_1_status_1_requestedAt_-1__id_-1`, `studentId_1_requestedAt_-1__id_-1` | one document per pair; teacher queue; student list | same (`--scope memberships`) |
 
 They are **separate from `AUTH_INDEXES`**: the admin bootstrap's readiness check and the default `db:ensure-indexes` keep their Sprint 1/2 scope. New option: `npm run db:ensure-indexes -- --scope groups` (preview) / `--scope all`.
 
@@ -334,18 +335,18 @@ _Added 2026-11-13. Detailed lifecycle, recovery, transitions, limits and indexes
 
 | Id | Decision | Status |
 | --- | --- | --- |
-| OD-S3-01 | Student email-first registration; group code during completion; a separate, consent-gated minor flow | OWNER APPROVED · adult path IMPLEMENTATION PENDING · minor flow **not built** |
-| OD-S3-02 | Phone **optional**, not globally unique, not visible to teachers by default | OWNER APPROVED |
-| OD-S3-03 | 18+: self-registration within the release safeguards · 13–17: verified consent of a legally authorized guardian required **before** completion · under 13: independent self-registration prohibited; guardian-managed accounts need separate implementation · **all minor registration disabled** until safeguards and legal review are complete | OWNER APPROVED · LEGAL REVIEW PENDING · PRODUCTION BLOCKER (age assurance, guardian consent) |
-| OD-S3-04 | A pending request exposes the student's name and **masked** email only — never phone, guardian details or consent evidence | OWNER APPROVED |
-| OD-S3-05 | A rejected membership may re-apply after **24 hours**, reusing the same document; teacher removal never allows automatic rejoining | OWNER APPROVED |
+| OD-S3-01 | Student email-first registration; group code during completion; a separate, consent-gated minor flow | OWNER APPROVED · adult path IMPLEMENTED · TESTED · minor flow **not built (DEFERRED / BLOCKED)** |
+| OD-S3-02 | Phone **optional**, not globally unique, not visible to teachers by default | OWNER APPROVED · IMPLEMENTED · TESTED |
+| OD-S3-03 | 18+: self-registration within the release safeguards · 13–17: verified consent of a legally authorized guardian required **before** completion · under 13: independent self-registration prohibited; guardian-managed accounts need separate implementation · **all minor registration disabled** until safeguards and legal review are complete | OWNER APPROVED · minor paths closed at the API (IMPLEMENTED · TESTED) · LEGAL REVIEW PENDING · PRODUCTION BLOCKER (age assurance, guardian consent) |
+| OD-S3-04 | A pending request exposes the student's name and **masked** email only — never phone, guardian details or consent evidence | OWNER APPROVED · IMPLEMENTED · TESTED |
+| OD-S3-05 | A rejected membership may re-apply after **24 hours**, reusing the same document; teacher removal never allows automatic rejoining | OWNER APPROVED · IMPLEMENTED · TESTED |
 | OD-S3-06 | Group archive and code regeneration deferred; codes are never reused | OWNER APPROVED · DEFERRED |
-| OD-S3-07 | A student can leave a group; leaving revokes group access immediately | OWNER APPROVED |
-| OD-S3-08 | Arabic membership decision emails; persist the decision first, notify second | OWNER APPROVED |
-| OD-S3-09 | Failed code attempts: 10 per hour per account **and** 10 per hour per IP (independent budgets); pre-registration attempts protected too | OWNER APPROVED |
+| OD-S3-07 | A student can leave a group; leaving revokes group access immediately | OWNER APPROVED · IMPLEMENTED · TESTED (re-request after leaving: SAFE DEFAULT, plan §5) |
+| OD-S3-08 | Arabic membership decision emails; persist the decision first, notify second | OWNER APPROVED · IMPLEMENTED · TESTED (local outbox; no provider — OD-03) |
+| OD-S3-09 | Failed code attempts: 10 per hour per account **and** 10 per hour per IP (independent budgets); pre-registration attempts protected too | OWNER APPROVED · IMPLEMENTED · TESTED (in memory — PRODUCTION BLOCKER for multi-instance) |
 | OD-S3-10 | Group names may repeat; codes globally unique | OWNER APPROVED · IMPLEMENTED (S3-01) |
-| OD-S3-11 | One email = one user identity and one role | OWNER APPROVED (existing unique `users.email`) |
-| OD-S3-12 | Rejection reason optional, Arabic plain text, ≤ 500 characters | OWNER APPROVED |
+| OD-S3-11 | One email = one user identity and one role | OWNER APPROVED · IMPLEMENTED (unique `users.email`) · TESTED |
+| OD-S3-12 | Rejection reason optional, Arabic plain text, ≤ 500 characters | OWNER APPROVED · IMPLEMENTED · TESTED |
 
 Approval of a policy is **not** authorisation to open minor registration, to enable student registration in production, or to write to `alnajah_dev`.
 
@@ -382,6 +383,12 @@ Conventions: Sprint 1 envelopes and field-issue codes; strict bodies (`studentId
 
 `STUDENT_REGISTRATION_UNAVAILABLE` (403) · `INVALID_GROUP_CODE` (400) · `MEMBERSHIP_STATUS_CONFLICT` (409, `details.status`) · `MEMBERSHIP_REAPPLICATION_TOO_EARLY` (409, `details.retryAfterSeconds`, `details.availableAt`) · `MEMBERSHIP_REJOIN_NOT_ALLOWED` (409) · `STUDENT_PROFILE_MISSING` (409). Existing codes are reused for everything else (`SERVICE_UNAVAILABLE` for index readiness, `RATE_LIMITED`, `NOT_FOUND`, …).
 
-### P.6 Not in Sprint 3
+### P.6 Implementation notes (2026-11-13)
+
+- The group-creation limiter (G-D-07, 20/h) now applies to `POST /teacher/groups` only; membership decisions have their own budget (60/min per teacher), student writes 30/h, student reads 120/min.
+- Safe defaults for undecided cases: `docs/sprint3-final-verification.md` §2.
+- Development database: the four indexes of §J are **not** created in `alnajah_dev`; the exact plan awaits the owner (final verification §7).
+
+### P.7 Not in Sprint 3
 
 Minor registration, guardian consent, age verification, group content and its authorization middleware, archive/regeneration, Redis, a mail provider, deployment.

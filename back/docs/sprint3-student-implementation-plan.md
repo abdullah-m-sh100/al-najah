@@ -2,6 +2,8 @@
 
 _Contract: `contracts/sprint3-groups-membership-contract.md` §P (binding). Owner decisions OD-S3-01 … 12: **OWNER APPROVED** (2026-11-13). Legal review: **PENDING**. Scope: **adult-only local development MVP**._
 
+**Implementation status (2026-11-13): §2–§9 IMPLEMENTED · TESTED** (evidence: `sprint3-final-verification.md`). §10 (guardian consent) and §11 (development database) remain **DEFERRED / pending owner approval**.
+
 Status labels used below: **OWNER APPROVED** · **IMPLEMENTATION PENDING** · **IMPLEMENTED** · **TESTED** · **LEGAL REVIEW PENDING** · **PRODUCTION BLOCKER** · **SAFE DEFAULT** (a restrictive choice made for an edge case the decisions do not cover; the owner may change it).
 
 ## 1. Scope
@@ -140,12 +142,12 @@ Requirements before any minor can register: guardian identity and authority veri
 
 | Phase | Deliverable | Commit |
 | --- | --- | --- |
-| 0 | this plan, contract §P, status | `docs(sprint3): approve student registration policies` |
-| 1 | gate, age, pending role, `studentProfiles`, completion, recovery, code limits, indexes | `feat(auth): implement adult student registration` |
-| 2 | registration pages | `feat(frontend): implement student registration` |
-| 3 | `memberships`, student and teacher APIs | `feat(membership): implement group membership backend` |
-| 4 | teacher students screens | `feat(teacher): implement membership management interface` |
-| 5 | student dashboard | `feat(student): implement student dashboard` |
-| 6 | decision emails | `feat(mail): add membership decision notifications` |
-| 7 | HTTP + Chromium E2E evidence | `test(sprint3): complete student membership verification` |
+| 0 | this plan, contract §P, status | `docs(sprint3): approve student registration policies` — `202ce73` |
+| 1 | gate, age, pending role, `studentProfiles`, completion, recovery, code limits, indexes | `feat(auth): implement adult student registration` — `68e818a` |
+| 2 | registration pages | `feat(frontend): implement student registration` — `ce17cf7` |
+| 3 | `memberships`, student and teacher APIs | `feat(membership): implement group membership backend` — `cf2d335` |
+| 4 | teacher students screens | `feat(teacher): implement membership management interface` — `492b4d2` |
+| 5 | student dashboard | `feat(student): implement student dashboard` — `3a3d12b` |
+| 6 | decision emails | `feat(mail): add membership decision notifications` — `1d345e0` |
+| 7 | HTTP + Chromium E2E evidence | no repository change (scripts live outside the repository, results in the final verification document) — no empty commit |
 | 8 | final verification document | `docs(sprint3): finalize local sprint verification` |
