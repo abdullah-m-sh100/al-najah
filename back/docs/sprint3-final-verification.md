@@ -2,7 +2,7 @@
 
 _Date: 2026-11-13 · branch `development` · contract `contracts/sprint3-groups-membership-contract.md` v0.2 (§P binding) · plan `sprint3-student-implementation-plan.md`._
 
-**Status: READY FOR ADULT-ONLY LOCAL CLOSURE, PENDING OWNER APPROVAL** (re-confirmed 2026-11-13 after S3-FINAL-CLOSURE and S3-GROUP-CAPACITY-200; the owner postponed closure). Minor registration: **DEFERRED / BLOCKED** (disabled at the API). Not production-ready (§9).
+**Status: CLOSED FOR ADULT-ONLY LOCAL DEVELOPMENT — NOT PRODUCTION READY** (owner authorization 2026-11-14, §15). Minor registration: **DEFERRED / BLOCKED** (disabled at the API). Production blockers: §9 and §15.
 
 Labels: **IMPLEMENTED** (code) · **TESTED** (automated evidence below) · **DEFERRED** · **BLOCKED** · **PROPOSED**.
 
@@ -40,7 +40,9 @@ Deviations from the proposed contract, all documented in §P: `GET /auth/student
 | Teacher view of approved students | masked email as for pending | data minimisation (OD-S3-04 extended) |
 | Latest request decides the role of a pending email challenge | a teacher request after a student one (or vice versa) replaces the token and the role | same model as Sprint 1 resend |
 
-**Owner answer (2026-11-13): "لا أقبلها الآن"** — the five defaults above (all rows except the departure policy) remain implemented as SAFE DEFAULTS, **not owner-approved**. This blocks closure condition 13.
+**Owner answer (2026-11-13, S3-FINAL-CLOSURE): "لا أقبلها الآن".**
+
+**Owner answer (2026-11-13, S3-FINAL-CLOSURE-RESUME): each of the five defaults above (all rows except the departure policy) shown in full and answered "أقبله" — now OWNER APPROVED for the local MVP.** The departure policy remains the owner's recorded policy (24 h, a new pending request, no automatic access).
 
 ## 3. Backend tests (`alnajah_test`)
 
@@ -87,7 +89,9 @@ Deviations from the proposed contract, all documented in §P: `GET /auth/student
 | `alnajah_dev` | `memberships` | `groupId_1_status_1_requestedAt_-1__id_-1` | `{ groupId: 1, status: 1, requestedAt: -1, _id: -1 }` | no |
 | `alnajah_dev` | `memberships` | `studentId_1_requestedAt_-1__id_-1` | `{ studentId: 1, requestedAt: -1, _id: -1 }` | no |
 
-Preview: 0 present, 4 to create, 0 conflicts, no blockers. Command after approval: `npm run db:ensure-indexes -- --scope memberships --execute --confirm-database alnajah_dev`. Effects: two empty collections with their indexes; no document written; users, groups and auth indexes untouched. Rollback: the command never drops anything; removing an index or an empty collection would be a separate, manual operation. Until approved, student completion and join answer `503` in `alnajah_dev`; and with `STUDENT_REGISTRATION_ENABLED` unset (the owner's `.env` is not changed), student registration answers `403`.
+**Executed 2026-11-13 with the owner's explicit approval of these exact four indexes (S3-FINAL-CLOSURE-RESUME):** preflight again (target `alnajah_dev`, 4 missing, 0 conflicts) → `--execute --confirm-database alnajah_dev` → `Created:` the four, `After: 4 present`. Verified read-only: definitions and unique flags exactly as above (no other option); `studentProfiles` and `memberships` exist with **0 documents**; every other collection unchanged (document counts and index names identical; whole-database fingerprint `68ebd317d1c6d75d` before and after; users 1 admin + 2 approved teachers); no index dropped. The group capacity needs no index.
+
+Preview (before execution): 0 present, 4 to create, 0 conflicts, no blockers. Command used: `npm run db:ensure-indexes -- --scope memberships --execute --confirm-database alnajah_dev`. Effects: two empty collections with their indexes; no document written; users, groups and auth indexes untouched. Rollback: the command never drops anything; removing an index or an empty collection would be a separate, manual operation. Until approved, student completion and join answer `503` in `alnajah_dev`; and with `STUDENT_REGISTRATION_ENABLED` unset (the owner's `.env` is not changed), student registration answers `403`.
 
 ## 8. Final verification run (after the last source and documentation change)
 
@@ -124,7 +128,7 @@ See the status document (`sprint3-implementation-status.md`, first row) for the 
 | S-09 | Input validation | strict schemas, §3 | PASS | — |
 | S-10 | Index readiness | 503 guard tested; CLI scope | PASS | dev indexes need approval (M-02) |
 | M-01 | No automatic development account creation | dev fingerprint unchanged | PASS | — |
-| M-02 | Real local flow in `alnajah_dev` | owner declined the index plan on 2026-11-13; gate unset in the owner's `.env` | **BLOCKED** (owner authorization) | §7, §12 |
+| M-02 | Real local flow in `alnajah_dev` | **OWNER-ATTESTED MANUAL TEST** (2026-11-14, §15) + agent read-only consistency check; not an automated test | **PASS** | — |
 | F-17 | 200 approved students per group (S3-GROUP-CAPACITY-200) | §11 | PASS | — |
 | T-01 | Reproducible E2E assets in the repository | `e2e/` (§12) | PASS (Sprint 3 suites) · PARTIAL (older suites not in the repository) | — |
 | P-01 | Email provider | — | NOT APPLICABLE locally · **PRODUCTION BLOCKER** | OD-03 |
@@ -166,8 +170,55 @@ Design and rules: contract §P.8. Evidence:
 | Chromium teacher groups / teacher registration / admin (one-off scripts) | 43/43 / 59/59 / 80/80 |
 | `alnajah_dev` | read only; whole-database fingerprint `68ebd317d1c6d75d` unchanged; no `memberships` / `studentProfiles` |
 
+## 14. M-02 — owner-driven manual verification (prepared, not executed by the agent)
+
+Preconditions (owner): `STUDENT_REGISTRATION_ENABLED=true` and `MAIL_LOCAL_OUTBOX=true` in `back/.env`; restart `npm run dev` in `back/` and in `front/`. The agent writes nothing to `alnajah_dev` and never sees passwords, cookies or tokens.
+
+| # | Owner action | Expected |
+| --- | --- | --- |
+| 1 | Log in as an approved teacher → "مجموعاتي" → create a test group | the group with an `XXXX-XXXX` code |
+| 2 | Copy the code ("نسخ رمز الانضمام") | "تم نسخ الرمز" |
+| 3 | In a private window: `/register/student` → "18 عامًا أو أكثر" → a new test email | `/register/student/check-email` |
+| 4 | `npm run mail:outbox -- --latest` in `back/` (on your machine only) → open the link | "أكمل بيانات حساب الطالب" |
+| 5 | Name, password, the code, tick the adult declaration → submit | "أُرسل طلب انضمامك إلى «…»، وهو الآن بانتظار موافقة المعلم." |
+| 6 | Log in as the student → `/student` | the group under "طلبات قيد المراجعة" |
+| 7 | As the teacher: group details → "إدارة الطلاب" | the request with name + masked email; "الطلاب المقبولون: 0 من 200" |
+| 8 | "قبول" → "تأكيد القبول" | "تم قبول …"; "الطلاب المقبولون: 1 من 200" |
+| 9 | As the student: refresh `/student` | the group under "مجموعاتي" |
+| 10 | `npm run mail:outbox` | one `membership:approved` message, Arabic, the group name, no token |
+| 11 | As the second teacher: open `/teacher/groups/students?id=<first group id>` | "لم يتم العثور على هذه المجموعة" |
+| 12 | As the student: join another group's code without approval | pending only; no access to it |
+| 13 | Check the 13–17 / under-13 choices on `/register/student` | explanation, no form |
+
+Report back "M-02 passed" (or the step that differed). Afterwards remove `STUDENT_REGISTRATION_ENABLED` from `.env` if registration should be closed again.
+
+## 15. Closure record (2026-11-14, S3-CLOSURE-AND-S4-PREPARATION)
+
+**Owner authorization (explicit):** "I explicitly APPROVE closing Sprint 3 with the exact status: CLOSED FOR ADULT-ONLY LOCAL DEVELOPMENT — NOT PRODUCTION READY. I confirm that the owner-executed manual M-02 test passed successfully."
+
+**M-02: PASSED — Evidence: OWNER-ATTESTED MANUAL TEST.** The owner ran it on `alnajah_dev` and reported: backend and frontend running; adult registration enabled locally; an approved teacher created a test group; an adult test student registered with a test email; email verification succeeded; the student entered the group code; the membership became pending; the teacher reviewed and approved it; the approved count changed from 0/200 to 1/200; the student saw the approved status; the Arabic acceptance email arrived; unauthorized group access was denied. The agent did not execute these steps and did not see any password, cookie, token or code.
+
+**Read-only consistency check by the agent (aggregates only, nothing written):**
+
+| Check | Result |
+| --- | --- |
+| Collections | `groups` 1, `memberships` 1, `studentProfiles` 1, `users` 4 (1 admin, 2 approved teachers, 1 approved student), `pendingRegistrations` 0 |
+| Indexes | the four `--scope memberships` indexes present, `userId_1` and `groupId_1_studentId_1` unique; group and auth indexes unchanged |
+| Membership | 1 `approved`; its `teacherId` equals the group owner |
+| Capacity | the group: 1 approved, 1 seat, 0 approved memberships without a seat, ≤ 200 |
+| Age record | the student has a profile: `adult` / `self_declared` |
+| Local outbox | one `membership_decision:approved` message (counts only; no content read into the report) |
+
+The owner-created test data is kept (not deleted). Note: `STUDENT_REGISTRATION_ENABLED=true` is still set in the owner's local `.env` (development only); the owner removes it when registration should be closed again.
+
+**Tests at closure:** Backend 1410/1410 (42 files, includes `group-capacity.test.ts` 16/16 for concurrency and recovery); Frontend 208/208 on the current worktree (which also contains uncommitted UI redesign work, not part of this closure); last isolated E2E run: HTTP 45/45 + 11/11 + 14/14, Chromium 58/58 + 43/43 + 59/59 + 80/80 (§13).
+
+**Deferred — not complete, production blockers:** minor registration; guardian consent verification; verified age assurance; legal / privacy review; production email provider; admin MFA; distributed rate limiting; production infrastructure. Minor registration stays closed at the API whatever the configuration.
+
 ## 10. Closure decision
 
 Conditions 1–12 of the closure rules are met for the adult-only local scope (functional work implemented; isolated backend, frontend, HTTP and Chromium suites pass; no known critical defect within the enabled scope; minor registration closed at every API boundary; documentation matches the code; production and guardian blockers documented). Condition 13 (owner acceptance of the local deferrals: minor registration, safe defaults of §2) and condition 14 (development-database indexes, §7) need the owner. Therefore: **READY FOR ADULT-ONLY LOCAL CLOSURE, PENDING OWNER APPROVAL**.
 
 **Update 2026-11-13:** still not closed — the owner declined the development indexes and the safe defaults for now, M-02 is BLOCKED, and the owner asked to postpone closure after adding the 200-student capacity (now IMPLEMENTED · TESTED, §11).
+
+**Final (2026-11-14): CLOSED FOR ADULT-ONLY LOCAL DEVELOPMENT — NOT PRODUCTION READY.** Every closure condition is met for the adult-only local scope: indexes ready (§7), M-02 passed (owner-attested, §15), tests pass, the five safe defaults accepted, no known critical defect, minor registration disabled, documentation matches the code, owner authorization recorded (§15).

@@ -2,7 +2,7 @@
 
 | | |
 | --- | --- |
-| **Version** | 0.2 (Sprint 3 completion, 2026-11-13) — owner decisions OD-S3-01 … 12 **OWNER APPROVED**; §P binding |
+| **Version** | 0.2 (Sprint 3 completion, 2026-11-13) — owner decisions OD-S3-01 … 12 **OWNER APPROVED**; §P binding · **Sprint 3 CLOSED FOR ADULT-ONLY LOCAL DEVELOPMENT — NOT PRODUCTION READY (2026-11-14)** |
 | **Builds on** | Sprint 1 Auth v0.4 and Sprint 2 Teacher Approval v1.0 — both closed for local development and **not edited** |
 | **Implemented in this version** | §A, §B (teacher groups and invitation codes), §G, §J; **§P adult student registration and memberships (IMPLEMENTED · TESTED, 2026-11-13 — evidence `docs/sprint3-final-verification.md`)** |
 | **Contract only** | §L (future content). Student registration and membership: §P (binding; implementation status in `docs/sprint3-implementation-status.md`) |
@@ -143,7 +143,7 @@ Sprint 1 envelopes and field-issue codes; strict bodies (`unrecognized_key`); En
 | --- | --- | --- | --- |
 | `groups` | `code_1` **unique** | the code invariant | defined (`src/modules/groups/group-indexes.ts`); built in `alnajah_test` |
 | `groups` | `teacherId_1_createdAt_-1__id_-1` | owner list, exact sort | same |
-| `studentProfiles` | `userId_1` **unique** | one profile per student | defined (`src/modules/memberships/membership-indexes.ts`); built in `alnajah_test`; **not created in `alnajah_dev`** (owner approval pending) |
+| `studentProfiles` | `userId_1` **unique** | one profile per student | defined (`src/modules/memberships/membership-indexes.ts`); built in `alnajah_test`; **created in `alnajah_dev` 2026-11-13 with the owner's approval** |
 | `memberships` | `groupId_1_studentId_1` **unique**, `groupId_1_status_1_requestedAt_-1__id_-1`, `studentId_1_requestedAt_-1__id_-1` | one document per pair; teacher queue; student list | same (`--scope memberships`) |
 
 They are **separate from `AUTH_INDEXES`**: the admin bootstrap's readiness check and the default `db:ensure-indexes` keep their Sprint 1/2 scope. New option: `npm run db:ensure-indexes -- --scope groups` (preview) / `--scope all`.
@@ -406,9 +406,12 @@ Conventions: Sprint 1 envelopes and field-issue codes; strict bodies (`studentId
 ### P.9 Owner decisions recorded 2026-11-13 (S3-FINAL-CLOSURE)
 
 - **Development indexes (§J, `--scope memberships`): NOT authorized** ("لا أأذن الآن"). Nothing was created in `alnajah_dev`.
+- **S3-FINAL-CLOSURE-RESUME (same day): the owner authorized the exact four indexes — executed and verified** (final verification §7); the five safe defaults were each shown in full and **accepted** ("أقبله").
 - **Safe defaults of `docs/sprint3-final-verification.md` §2: NOT accepted yet** ("لا أقبلها الآن"); they stay implemented as SAFE DEFAULTS pending a decision.
 - **Re-request after a voluntary departure:** recorded as the owner's restrictive policy — 24-hour wait, a new `pending` request, teacher approval required, no automatic access.
 - **New mandatory requirement:** 200 approved students per group (§P.8). Sprint 3 closure is postponed until the owner approves the closure assumptions.
+
+- **Closure (2026-11-14):** M-02 PASSED (owner-attested manual test); the owner explicitly approved closing Sprint 3 as CLOSED FOR ADULT-ONLY LOCAL DEVELOPMENT — NOT PRODUCTION READY. Minor registration, guardian consent, age assurance and legal review remain unresolved (`docs/sprint3-final-verification.md` §15).
 
 ### P.7 Not in Sprint 3
 
