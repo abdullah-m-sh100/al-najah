@@ -5,6 +5,7 @@ import { databaseNameFromUri, redactMongoUri } from "../utils/redact-uri.js";
 import { AUTH_INDEXES } from "../modules/auth/auth-indexes.js";
 import { GROUP_INDEX_DEFINITIONS } from "../modules/groups/group-indexes.js";
 import { MEMBERSHIP_INDEX_DEFINITIONS } from "../modules/memberships/membership-indexes.js";
+import { CONTENT_INDEX_DEFINITIONS } from "../modules/content/content-indexes.js";
 import { executePlan, formatPlan, planIndexes, type IndexWriter } from "./index-management.js";
 import { readOnlyFromConnection } from "./readonly-db.js";
 
@@ -18,6 +19,7 @@ import { readOnlyFromConnection } from "./readonly-db.js";
  *   add --json for machine-readable output
  *   add --scope groups for the Sprint 3 `groups` indexes only (default: --scope auth, the Sprint 1 set; --scope all)
  *   add --scope memberships for `studentProfiles` + `memberships` (Sprint 3 §P; owner approval before any non-test database)
+ *   add --scope content for `lessons` + `lessonAttachments` (Sprint 4; a NEW owner approval before any non-test database)
  *
  * It prints the database it looked at first. It only ever creates missing indexes: it never drops or alters
  * one, and it changes nothing when an existing index differs or the data would block a unique index.
@@ -34,7 +36,8 @@ const SCOPES = {
   auth: AUTH_INDEXES,
   groups: GROUP_INDEX_DEFINITIONS,
   memberships: MEMBERSHIP_INDEX_DEFINITIONS,
-  all: [...AUTH_INDEXES, ...GROUP_INDEX_DEFINITIONS, ...MEMBERSHIP_INDEX_DEFINITIONS],
+  content: CONTENT_INDEX_DEFINITIONS,
+  all: [...AUTH_INDEXES, ...GROUP_INDEX_DEFINITIONS, ...MEMBERSHIP_INDEX_DEFINITIONS, ...CONTENT_INDEX_DEFINITIONS],
 } as const;
 
 function optionValue(name: string): string | null {
@@ -51,7 +54,7 @@ const fail = (message: string, code = 2): never => {
 };
 
 const scopeName = optionValue("--scope") ?? "auth";
-if (!(scopeName in SCOPES)) fail(`Unknown --scope ${scopeName}. Use auth (default), groups, memberships or all.`);
+if (!(scopeName in SCOPES)) fail(`Unknown --scope ${scopeName}. Use auth (default), groups, memberships, content or all.`);
 const definitions = SCOPES[scopeName as keyof typeof SCOPES];
 
 const uri = process.env.MONGODB_URI?.trim();

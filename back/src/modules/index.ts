@@ -7,6 +7,8 @@ import { createAuthRouter, createAuthServices, type AuthRouterOptions, type Auth
 import { createTeacherRouter } from "./groups/teacher-groups.routes.js";
 import { createTeacherGroupsService, type TeacherGroupsService } from "./groups/teacher-groups.service.js";
 import { healthRouter } from "./health/health.routes.js";
+import { createContentModule, type ContentModule } from "./content/content.module.js";
+import { createContentUploadRouter, registerStudentContentRoutes, registerTeacherContentRoutes } from "./content/content.routes.js";
 import { env } from "../config/env.js";
 import { buildLoginUrl, createMailService } from "./mail/mail.service.js";
 import { createMailMembershipNotifier } from "./memberships/membership-notifier.js";
@@ -25,6 +27,7 @@ export function createApiV1Router(
   adminLimits?: AdminRateLimiters,
   teacher: { groups?: TeacherGroupsService; limits?: TeacherGroupRateLimiters } = {},
   student: { memberships?: MembershipsService; limits?: StudentRateLimiters; codeLimits?: GroupCodeLimiters } = {},
+  content: ContentModule = createContentModule(),
 ): Router {
   // ONE memberships service for both sides, so a teacher decision and a student action share the same rules.
   const memberships =
@@ -36,7 +39,13 @@ export function createApiV1Router(
   router.use("/health", healthRouter);
   router.use("/auth", createAuthRouter(auth, authOptions));
   router.use("/admin", createAdminRouter(auth.auth, teachers, adminLimits));
-  router.use("/teacher", createTeacherRouter(auth.auth, teacher.groups ?? createTeacherGroupsService(), teacher.limits, memberships));
-  router.use("/student", createStudentRouter(auth.auth, memberships, student.limits, student.codeLimits ?? authOptions.groupCode));
+  // Sprint 4: content routes are added to the same routers, so they inherit the auth chain and the read budgets.
+  const teacherRouter = createTeacherRouter(auth.auth, teacher.groups ?? createTeacherGroupsService(), teacher.limits, memberships);
+  registerTeacherContentRoutes(teacherRouter, content.teacher, content.uploads, content.storage, content.limits);
+  const studentRouter = createStudentRouter(auth.auth, memberships, student.limits, student.codeLimits ?? authOptions.groupCode);
+  registerStudentContentRoutes(studentRouter, content.student, content.storage);
+  router.use("/teacher", teacherRouter);
+  router.use("/student", studentRouter);
+  router.use("/content-uploads", createContentUploadRouter(auth.auth, content.uploads, content.limits));
   return router;
 }

@@ -1,9 +1,14 @@
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
 import mongoose, { type Types } from "mongoose";
 import request from "supertest";
 
 import { createApp, type AppOptions } from "../../src/app.js";
 import { createGroupCodeLimiters, createStudentRateLimiters, createTeacherGroupRateLimiters } from "../../src/middlewares/rate-limit.js";
 import { createMembershipsService, type MembershipsServiceOptions } from "../../src/modules/memberships/memberships.service.js";
+import { createContentModule, type ContentModuleOptions } from "../../src/modules/content/content.module.js";
 import { createMailMembershipNotifier } from "../../src/modules/memberships/membership-notifier.js";
 import { StudentProfile } from "../../src/modules/auth/models/student-profile.model.js";
 import { createAuthServices, type AuthServicesOptions } from "../../src/modules/auth/auth.routes.js";
@@ -41,10 +46,12 @@ export interface StudentHarnessOptions extends Omit<AuthServicesOptions, "mail" 
   app?: Omit<AppOptions, "auth" | "groupCodeLimiters" | "authRateLimiterNow">;
   /** Options of the memberships service (its clock is always the harness clock). */
   memberships?: Omit<MembershipsServiceOptions, "now">;
+  /** Sprint 4 content module options (its clock, limiter clock and a FRESH temporary storage folder are the harness's). */
+  content?: Omit<ContentModuleOptions, "now" | "limiterNow">;
 }
 
 export function studentHarness(options: StudentHarnessOptions = {}) {
-  const { app: appOptions = {}, memberships: membershipOptions = {}, ...authOptions } = options;
+  const { app: appOptions = {}, memberships: membershipOptions = {}, content: contentOptions = {}, ...authOptions } = options;
   const clock = fakeClock();
   let limiterMs = 0;
   const sessions = serviceWithClock({ now: clock.now });
@@ -53,8 +60,11 @@ export function studentHarness(options: StudentHarnessOptions = {}) {
   const limiterClock = () => limiterMs;
   // By default decisions notify through the harness mailer (in memory), like the real wiring does through MailService.
   const memberships = createMembershipsService({ now: clock.now, notify: createMailMembershipNotifier(mail, `${ORIGIN}/login`), ...membershipOptions });
+  const storageDir = contentOptions.storageDir ?? mkdtempSync(join(tmpdir(), "alnajah-test-storage-"));
+  const content = createContentModule({ now: clock.now, limiterNow: limiterClock, ...contentOptions, storageDir });
   const app = createApp({
     auth,
+    content,
     groupCodeLimiters: createGroupCodeLimiters(limiterClock),
     authRateLimiterNow: limiterClock,
     memberships,
@@ -67,6 +77,8 @@ export function studentHarness(options: StudentHarnessOptions = {}) {
     app,
     auth,
     memberships,
+    content,
+    storageDir,
     mail,
     clock,
     sessions,

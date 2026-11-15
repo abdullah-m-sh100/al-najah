@@ -25,3 +25,5 @@ Thumbs.db
 
 # local-only mail outbox (contains verification links)
 .local-mail/
+# Sprint 4: private lesson PDFs (local development storage). Never commit.
+.local-storage/

@@ -18,7 +18,8 @@
     "db:ensure-indexes": "tsx src/maintenance/ensure-indexes.ts",
     "auth:cleanup": "tsx src/maintenance/auth-cleanup.ts",
     "admin:create": "tsx src/maintenance/admin-create.ts",
-    "mail:outbox": "tsx src/maintenance/mail-outbox.ts"
+    "mail:outbox": "tsx src/maintenance/mail-outbox.ts",
+    "content:cleanup": "tsx src/maintenance/content-cleanup.ts"
   },
   "dependencies": {
     "argon2": "0.45.2",

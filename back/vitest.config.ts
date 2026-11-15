@@ -1,3 +1,5 @@
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { defineConfig } from "vitest/config";
@@ -23,6 +25,8 @@ export default defineConfig({
       MONGODB_URI: "mongodb://127.0.0.1:27017/alnajah_test",
       FRONTEND_URL: "http://localhost:3000",
       DOTENV_CONFIG_PATH: NO_LOCAL_ENV_FILE,
+      // Sprint 4: lesson PDFs written by any test land in a temporary folder, never in back/.local-storage.
+      CONTENT_STORAGE_DIR: join(tmpdir(), "alnajah-vitest-content-storage"),
     },
   },
 });

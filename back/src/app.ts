@@ -3,7 +3,9 @@ import express, { type Express } from "express";
 
 import { env } from "./config/env.js";
 import { configureTrustProxy } from "./config/trust-proxy.js";
-import { ADMIN_MOUNT_PATH, AUTH_MOUNT_PATH, configureBodyParsers, STUDENT_MOUNT_PATH, TEACHER_MOUNT_PATH } from "./middlewares/body-parsers.js";
+import { ADMIN_MOUNT_PATH, AUTH_MOUNT_PATH, configureBodyParsers, CONTENT_UPLOAD_MOUNT_PATH, STUDENT_MOUNT_PATH, TEACHER_MOUNT_PATH } from "./middlewares/body-parsers.js";
+import { createContentModule, type ContentModule } from "./modules/content/content.module.js";
+import { requirePdfContentType } from "./modules/content/content.routes.js";
 import { errorHandler } from "./middlewares/error-handler.js";
 import { notFoundHandler } from "./middlewares/not-found.js";
 import { createAuthRateLimiters, createGroupCodeLimiters, type GroupCodeLimiters } from "./middlewares/rate-limit.js";
@@ -30,6 +32,8 @@ export interface AppOptions {
   memberships?: MembershipsService;
   /** Replaces the per-student rate limiters (tests: a clock). */
   studentRateLimiters?: StudentRateLimiters;
+  /** Replaces the educational content module (tests: temporary storage, a clock, fault injection). */
+  content?: ContentModule;
   /** Clock of the IP-level `/auth` limiters (tests only; default `Date.now`). */
   authRateLimiterNow?: () => number;
   /** Replaces the failed group-code budgets shared by registration completion and joining (tests: a clock). */
@@ -66,11 +70,14 @@ export function createApp(options: AppOptions = {}): Express {
   app.use(ADMIN_MOUNT_PATH, noStore);
   app.use(TEACHER_MOUNT_PATH, noStore);
   app.use(STUDENT_MOUNT_PATH, noStore);
+  app.use(CONTENT_UPLOAD_MOUNT_PATH, noStore);
   app.use(originGuard);
   app.use(AUTH_MOUNT_PATH, requireJsonContentType);
   app.use(ADMIN_MOUNT_PATH, requireJsonContentType);
   app.use(TEACHER_MOUNT_PATH, requireJsonContentType);
   app.use(STUDENT_MOUNT_PATH, requireJsonContentType);
+  // Uploads accept `application/pdf` only (the one non-JSON write of the API).
+  app.use(CONTENT_UPLOAD_MOUNT_PATH, requirePdfContentType);
 
   // IP-level limits (§2.10). Mounted with `app.use` so they stay middleware (not routes): the
   // GET allow-list of §2.11.3 S-3 is about routes. Each limiter filters by method and exact path.
@@ -90,6 +97,7 @@ export function createApp(options: AppOptions = {}): Express {
 
   // One instance for every route that accepts a group code (OD-S3-09: one IP budget).
   const groupCode = options.groupCodeLimiters ?? createGroupCodeLimiters();
+  const content = options.content ?? createContentModule();
 
   app.use("/api/v1", createApiV1Router(options.auth, { loginPerEmail: limits.loginPerEmail.middleware, groupCode }, options.adminTeachers, options.adminRateLimiters, {
       ...(options.teacherGroups ? { groups: options.teacherGroups } : {}),
@@ -98,7 +106,7 @@ export function createApp(options: AppOptions = {}): Express {
       codeLimits: groupCode,
       ...(options.memberships ? { memberships: options.memberships } : {}),
       ...(options.studentRateLimiters ? { limits: options.studentRateLimiters } : {}),
-    }));
+    }, content));
 
   app.use(notFoundHandler);
   app.use(errorHandler);

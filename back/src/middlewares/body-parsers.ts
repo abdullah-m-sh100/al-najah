@@ -8,6 +8,8 @@ export const ADMIN_MOUNT_PATH = "/api/v1/admin";
 export const TEACHER_MOUNT_PATH = "/api/v1/teacher";
 /** The approved-student API (Sprint 3 §P): same small JSON bodies and guards. */
 export const STUDENT_MOUNT_PATH = "/api/v1/student";
+/** Sprint 4: raw PDF uploads (no JSON parser runs here; the body is streamed to private storage). */
+export const CONTENT_UPLOAD_MOUNT_PATH = "/api/v1/content-uploads";
 export const AUTH_BODY_LIMIT = "16kb";
 export const DEFAULT_BODY_LIMIT = "1mb";
 
