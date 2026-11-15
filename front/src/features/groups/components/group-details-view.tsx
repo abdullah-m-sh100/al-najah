@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, ArrowRight, CalendarDays, Clock, Copy, KeyRound, Users } from "lucide-react";
+import { ArrowLeft, ArrowRight, BookOpen, CalendarDays, Clock, Copy, KeyRound, Users } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -12,6 +12,8 @@ import { CapacityMeter } from "@/features/memberships/components/capacity-meter"
 import { MEMBERSHIP_COPY } from "@/features/memberships/copy";
 import type { GroupCapacity } from "@/features/memberships/types";
 import { studentsHref } from "@/features/memberships/memberships";
+import { teacherLessonsHref } from "@/features/content/content";
+import { CONTENT_COPY } from "@/features/content/copy";
 import { isApiError } from "@/lib/api-client";
 
 import { getGroup } from "../api";
@@ -112,10 +114,16 @@ function GroupRecord({ group }: { group: TeacherGroup }) {
             {GROUPS_COPY.details.createdAt}: <time dateTime={group.createdAt}>{formatGroupDate(group.createdAt)}</time>
           </p>
         </div>
-        <ButtonLink href={studentsHref(group.id)} className="min-h-11 w-full bg-gradient-brand shadow-cta hover:brightness-110 sm:w-auto">
-          <Users aria-hidden="true" className="size-4" />
-          {MEMBERSHIP_COPY.teacher.manage}
-        </ButtonLink>
+        <div className="flex w-full flex-wrap gap-2 sm:w-auto">
+          <ButtonLink href={teacherLessonsHref(group.id)} variant="outline" className="min-h-11 w-full sm:w-auto">
+            <BookOpen aria-hidden="true" className="size-4" />
+            {CONTENT_COPY.teacher.openLessons}
+          </ButtonLink>
+          <ButtonLink href={studentsHref(group.id)} className="min-h-11 w-full bg-gradient-brand shadow-cta hover:brightness-110 sm:w-auto">
+            <Users aria-hidden="true" className="size-4" />
+            {MEMBERSHIP_COPY.teacher.manage}
+          </ButtonLink>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start">

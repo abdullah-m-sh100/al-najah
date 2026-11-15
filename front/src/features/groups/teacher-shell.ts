@@ -12,6 +12,10 @@ export const TEACHER_GROUPS_ROUTE = "/teacher/groups";
 export const TEACHER_GROUP_CREATE_ROUTE = "/teacher/groups/new";
 export const TEACHER_GROUP_DETAILS_ROUTE = "/teacher/groups/details";
 export const TEACHER_GROUP_STUDENTS_ROUTE = "/teacher/groups/students";
+/** Sprint 4: a group's lessons (reached from the group, like its students). */
+export const TEACHER_GROUP_LESSONS_ROUTE = "/teacher/groups/lessons";
+export const TEACHER_LESSON_NEW_ROUTE = "/teacher/groups/lessons/new";
+export const TEACHER_LESSON_EDIT_ROUTE = "/teacher/groups/lessons/edit";
 /** The pending teacher's screen: no dashboard shell (that teacher has no dashboard yet). */
 export const TEACHER_PENDING_ROUTE = "/teacher/pending-approval";
 
@@ -36,6 +40,9 @@ export const TEACHER_SHELL_COPY = {
     create: "إنشاء مجموعة",
     details: "تفاصيل المجموعة",
     students: "طلاب المجموعة",
+    lessons: "دروس المجموعة",
+    lessonNew: "إضافة درس",
+    lessonEdit: "إدارة الدرس",
     fallback: "لوحة المعلم",
   },
 } as const;
@@ -71,6 +78,9 @@ export function isTeacherNavActive(item: Pick<TeacherNavItem, "href">, pathname:
 export function teacherPageTitle(pathname: string): string {
   const path = pathOnly(pathname);
   const T = TEACHER_SHELL_COPY.titles;
+  if (within(path, TEACHER_LESSON_NEW_ROUTE)) return T.lessonNew;
+  if (within(path, TEACHER_LESSON_EDIT_ROUTE)) return T.lessonEdit;
+  if (within(path, TEACHER_GROUP_LESSONS_ROUTE)) return T.lessons;
   if (within(path, TEACHER_GROUP_CREATE_ROUTE)) return T.create;
   if (within(path, TEACHER_GROUP_DETAILS_ROUTE)) return T.details;
   if (within(path, TEACHER_GROUP_STUDENTS_ROUTE)) return T.students;

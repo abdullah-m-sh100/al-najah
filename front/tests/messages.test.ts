@@ -37,8 +37,8 @@ describe("AC-LANG-01 — the Arabic catalogues", () => {
   it("the codes of the contract are all present", () => {
     // 19 Sprint 1 server codes + 2 of the Sprint 2 teacher-approval contract §5 + 1 of the Sprint 3 groups
     // contract §I (SERVICE_UNAVAILABLE) + 6 of the Sprint 3 student/membership contract §P.5 + GROUP_CAPACITY_REACHED (§P.8)
-    // + NETWORK_ERROR
-    assert.equal(Object.keys(API_ERROR_MESSAGES).length, 30);
+    // + 11 of the Sprint 4 content contract §9 + NETWORK_ERROR
+    assert.equal(Object.keys(API_ERROR_MESSAGES).length, 41);
     assert.equal(Object.keys(FIELD_ISSUE_MESSAGES).length, 13);
   });
 });

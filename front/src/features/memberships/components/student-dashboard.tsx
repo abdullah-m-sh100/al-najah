@@ -3,7 +3,9 @@
 import { ChevronLeft, ChevronRight, RefreshCw } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
-import { Alert, Button, Card, Input, Spinner } from "@/components/ui";
+import { Alert, Button, ButtonLink, Card, Input, Spinner } from "@/components/ui";
+import { studentGroupContentHref } from "@/features/content/content";
+import { CONTENT_COPY } from "@/features/content/copy";
 import { ConfirmDialog } from "@/features/admin/components/confirm-dialog";
 import { useAuth } from "@/features/auth/components/auth-provider";
 import { LogoutButton } from "@/features/auth/components/logout-button";
@@ -242,7 +244,11 @@ function MembershipItem({ membership, disabled, onLeave }: { membership: Student
         </p>
       )}
       {membership.status === "approved" && (
-        <div className="mt-auto pt-2">
+        <div className="mt-auto flex flex-wrap gap-2 pt-2">
+          <ButtonLink href={studentGroupContentHref(membership.group.id)} size="sm" className="min-h-11">
+            {CONTENT_COPY.student.openContent}
+            <span className="sr-only">: {membership.group.name}</span>
+          </ButtonLink>
           <Button variant="outline" size="sm" className="min-h-11" disabled={disabled} onClick={onLeave}>
             {S.leave}
           </Button>

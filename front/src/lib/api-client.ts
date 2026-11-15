@@ -96,6 +96,10 @@ export function normalizeDetails(code: ApiErrorCode, raw: unknown): ApiError["de
       if (!isRecord(raw) || typeof raw.status !== "string") return undefined;
       return { status: raw.status } as TeacherStatusConflictDetails;
     }
+    case "LESSON_REVISION_CONFLICT": {
+      if (!isRecord(raw) || typeof raw.revision !== "number") return undefined;
+      return { revision: raw.revision } as unknown as ApiError["details"];
+    }
     case "STUDENT_REGISTRATION_UNAVAILABLE": {
       if (!isRecord(raw) || (raw.reason !== "disabled" && raw.reason !== "age_not_supported")) return undefined;
       return { reason: raw.reason };

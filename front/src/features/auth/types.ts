@@ -194,6 +194,18 @@ export const API_ERROR_CODES = [
   "STUDENT_PROFILE_MISSING",
   // S3-GROUP-CAPACITY-200 (contract §P.8): 200 approved students per group.
   "GROUP_CAPACITY_REACHED",
+  // Sprint 4 content contract §9 (lessons and attachments).
+  "LESSON_LIMIT_REACHED",
+  "ATTACHMENT_LIMIT_REACHED",
+  "LESSON_REVISION_CONFLICT",
+  "LESSON_STATUS_CONFLICT",
+  "LESSON_ORDER_CONFLICT",
+  "VIDEO_LINK_INVALID",
+  "ATTACHMENT_TOO_LARGE",
+  "ATTACHMENT_INVALID_TYPE",
+  "ATTACHMENT_INVALID_FILE",
+  "ATTACHMENT_DUPLICATE",
+  "UPLOAD_INCOMPLETE",
   "INTERNAL_SERVER_ERROR",
   "NETWORK_ERROR", // client-side only: fetch rejected / no response
 ] as const;
