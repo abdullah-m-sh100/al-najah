@@ -1,10 +1,10 @@
 import type { Metadata } from "next";
 
-import { COPY } from "@/features/auth/copy";
-import { RoleHomePlaceholder } from "@/features/auth/components/role-home-placeholder";
+import { ADMIN_COPY } from "@/features/admin/copy";
+import { AdminHomeView } from "@/features/admin/components/admin-home-view";
 
-export const metadata: Metadata = { title: COPY.meta.admin };
+export const metadata: Metadata = { title: ADMIN_COPY.meta.home };
 
 export default function AdminHomePage() {
-  return <RoleHomePlaceholder title={COPY.homes.adminTitle} body={COPY.homes.adminBody} />;
+  return <AdminHomeView />;
 }

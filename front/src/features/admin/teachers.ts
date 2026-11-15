@@ -57,6 +57,18 @@ export function listApiPath({ filter, page }: ListQuery): string {
   return `/admin/teachers?${status}page=${page}&pageSize=${PAGE_SIZE}`;
 }
 
+/** Rows the dashboard home shows of the newest pending requests. */
+export const HOME_RECENT_LIMIT = 5;
+
+/**
+ * The dashboard home's bounded summary request for one status: page 1 with a small page size. Only the first rows and
+ * `pagination.total` (the server's count for that status) are used; nothing is ever fetched page by page.
+ */
+export function summaryApiPath(status: TeacherListStatus, pageSize: number): string {
+  const size = Math.min(Math.max(Math.trunc(pageSize), 1), PAGE_SIZE);
+  return `/admin/teachers?status=${status}&page=1&pageSize=${size}`;
+}
+
 /** Contract §4: a 24-character hexadecimal id. Anything else is not even sent to the API. */
 export const isTeacherId = (id: string): boolean => /^[0-9a-fA-F]{24}$/.test(id);
 

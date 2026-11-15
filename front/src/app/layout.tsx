@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Cairo } from "next/font/google";
 
 import { SiteFooter, SiteHeader } from "@/components/layout";
+import { AppFrame } from "@/components/layout/app-frame";
 import { AuthProvider } from "@/features/auth/components/auth-provider";
 import { SITE } from "@/lib/constants";
 
@@ -19,6 +20,7 @@ export const metadata: Metadata = {
     template: `%s | ${SITE.name}`,
   },
   description: SITE.description,
+  applicationName: SITE.name,
 };
 
 export const viewport: Viewport = {
@@ -30,9 +32,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     <html lang={SITE.locale} dir={SITE.dir} className={cairo.variable}>
       <body className="flex min-h-dvh flex-col">
         <AuthProvider>
-          <SiteHeader />
-          <main className="flex-1">{children}</main>
-          <SiteFooter />
+          <AppFrame header={<SiteHeader />} footer={<SiteFooter />}>
+            {children}
+          </AppFrame>
         </AuthProvider>
       </body>
     </html>

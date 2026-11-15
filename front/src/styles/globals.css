@@ -8,6 +8,8 @@
 
   html {
     scroll-behavior: smooth;
+    /* The sticky header must never cover an anchor target or a focused control (WCAG 2.4.11). */
+    scroll-padding-top: 5.5rem;
   }
 
   body {
@@ -23,6 +25,11 @@
     outline-offset: 2px;
   }
 
+  /* A section reached from an in-page link receives focus (tabindex="-1"); it needs no ring of its own. */
+  section[tabindex="-1"]:focus {
+    outline: none;
+  }
+
   @media (prefers-reduced-motion: reduce) {
     html {
       scroll-behavior: auto;
@@ -35,5 +42,256 @@
       animation-iteration-count: 1 !important;
       transition-duration: 0.01ms !important;
     }
+  }
+}
+
+/* ---------- Gradient utilities (used sparingly) ---------- */
+
+@utility bg-gradient-brand {
+  background-image: var(--gradient-brand);
+}
+
+@utility bg-gradient-soft {
+  background-image: var(--gradient-soft);
+}
+
+@utility bg-gradient-cta {
+  background-image: var(--gradient-cta);
+}
+
+/* A short highlighted phrase only. Falls back to the navy text color where background-clip is unsupported. */
+@utility text-gradient-brand {
+  color: var(--color-primary);
+  background-image: var(--gradient-text);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  /* Keeps the gradient continuous across a wrapped line. */
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+
+  @media (forced-colors: active) {
+    -webkit-text-fill-color: currentColor;
+    background-image: none;
+  }
+}
+
+/* Faint dotted grid behind the hero visual, faded at its edges. Decorative. */
+@utility bg-dot-grid {
+  background-image: radial-gradient(rgb(30 58 138 / 0.14) 1px, transparent 1px);
+  background-size: 22px 22px;
+  mask-image: radial-gradient(ellipse at center, #000 30%, transparent 72%);
+}
+
+/* ---------- Site header ---------- */
+
+/*
+ * The header turns from transparent to a translucent surface with a hairline once the page scrolls.
+ * Decorative: browsers without scroll-driven animations keep the translucent surface from the start.
+ */
+.site-header {
+  background-color: rgb(255 255 255 / 0.82);
+  border-block-end: 1px solid var(--color-border);
+  -webkit-backdrop-filter: saturate(1.6) blur(14px);
+  backdrop-filter: saturate(1.6) blur(14px);
+}
+
+@supports ((animation-timeline: scroll()) and (animation-range: 0% 100%)) {
+  @keyframes header-settle {
+    from {
+      background-color: rgb(248 250 252 / 0);
+      border-block-end-color: transparent;
+      box-shadow: none;
+    }
+    to {
+      background-color: rgb(255 255 255 / 0.82);
+      border-block-end-color: var(--color-border);
+      box-shadow: 0 6px 24px -18px rgb(15 23 42 / 0.35);
+    }
+  }
+
+  .site-header {
+    animation: header-settle linear both;
+    animation-timeline: scroll(block root);
+    animation-range: 0px 72px;
+  }
+}
+
+/* The collapsed navigation is a native popover (light dismiss, Escape and focus return come for free). */
+.site-menu {
+  position: fixed;
+  inset: auto;
+  inset-block-start: 4.5rem;
+  inset-inline: 1rem;
+  inline-size: auto;
+  max-block-size: calc(100dvh - 6rem);
+  margin: 0;
+  padding: 0.75rem;
+  overflow: auto;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-panel);
+  background: var(--color-surface);
+  color: var(--color-foreground);
+  box-shadow: var(--shadow-elevated);
+}
+
+.site-menu::backdrop {
+  background: rgb(15 23 42 / 0.18);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .site-menu {
+    transition:
+      opacity 180ms ease,
+      translate 180ms ease,
+      display 180ms allow-discrete,
+      overlay 180ms allow-discrete;
+    transition-behavior: allow-discrete;
+    opacity: 0;
+    translate: 0 -6px;
+  }
+
+  .site-menu:popover-open {
+    opacity: 1;
+    translate: 0 0;
+  }
+
+  @starting-style {
+    .site-menu:popover-open {
+      opacity: 0;
+      translate: 0 -6px;
+    }
+  }
+}
+
+/* Active section link (set by the scrollspy in site-nav.tsx): weight + underline bar, never color alone. */
+.section-nav a[aria-current="true"] {
+  color: var(--color-primary);
+  font-weight: 700;
+}
+
+.section-nav a[aria-current="true"]::after {
+  opacity: 1;
+  scale: 1 1;
+}
+
+/* ---------- Landing motion (decorative, progressive enhancement) ---------- */
+
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes rise-in {
+    from {
+      opacity: 0;
+      translate: 0 18px;
+    }
+  }
+
+  @keyframes float-soft {
+    50% {
+      translate: 0 -6px;
+    }
+  }
+
+  .animate-rise-in {
+    animation: rise-in 700ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  }
+
+  .animate-float-soft {
+    animation: float-soft 7s ease-in-out infinite;
+  }
+
+  /* Content is fully visible without support; supporting browsers fade each block in as it enters. */
+  @supports ((animation-timeline: view()) and (animation-range: entry)) {
+    .reveal {
+      animation: rise-in linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 55%;
+    }
+  }
+}
+
+/* ---------- Dashboard shell (admin and teacher) ---------- */
+
+.dashboard-shell {
+  --dashboard-sidebar-expanded: 16.5rem; /* 264px: labels never wrap at the Cairo text size */
+  --dashboard-sidebar-collapsed: 4.75rem; /* 76px: a 44px target plus breathing room */
+  --dashboard-header-h: 4rem;
+  --dashboard-sidebar-w: var(--dashboard-sidebar-expanded);
+}
+
+.dashboard-shell[data-sidebar="collapsed"] {
+  --dashboard-sidebar-w: var(--dashboard-sidebar-collapsed);
+}
+
+/* The sticky dashboard header must never cover a focused control or an anchor target. */
+html:has(.dashboard-shell) {
+  scroll-padding-top: calc(var(--dashboard-header-h, 4rem) + 1rem);
+}
+
+/* Mobile drawer: a native modal <dialog> sliding in from the inline start (the right in RTL). */
+.dashboard-drawer {
+  margin: 0;
+  margin-inline-end: auto;
+  inline-size: min(18rem, 86vw);
+  max-inline-size: none;
+  block-size: 100dvh;
+  max-block-size: none;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.dashboard-drawer::backdrop {
+  background: rgb(15 23 42 / 0.45);
+}
+
+/* The page behind an open modal (drawer or confirmation) does not scroll. */
+html:has(dialog[open]:modal) {
+  overflow: hidden;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .dashboard-drawer {
+    transition:
+      translate 220ms cubic-bezier(0.2, 0.7, 0.2, 1),
+      display 220ms allow-discrete,
+      overlay 220ms allow-discrete;
+    transition-behavior: allow-discrete;
+    translate: 100% 0;
+  }
+
+  .dashboard-drawer[open] {
+    translate: 0 0;
+  }
+
+  @starting-style {
+    .dashboard-drawer[open] {
+      translate: 100% 0;
+    }
+  }
+
+  .dashboard-drawer::backdrop {
+    transition:
+      background-color 220ms ease,
+      display 220ms allow-discrete,
+      overlay 220ms allow-discrete;
+    transition-behavior: allow-discrete;
+  }
+
+  @starting-style {
+    .dashboard-drawer[open]::backdrop {
+      background: rgb(15 23 42 / 0);
+    }
+  }
+
+  /* Small entry for popups in the header (search results, account panel). */
+  @keyframes pop-in {
+    from {
+      opacity: 0;
+      translate: 0 -4px;
+    }
+  }
+
+  .animate-pop-in {
+    animation: pop-in 140ms ease-out both;
   }
 }

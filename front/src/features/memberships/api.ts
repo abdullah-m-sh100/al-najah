@@ -1,6 +1,6 @@
 import { apiRequest } from "@/lib/api-client";
 
-import { membershipActionApiPath, studentMembershipsApiPath, teacherQueueApiPath } from "./memberships";
+import { membershipActionApiPath, queueSummaryApiPath, studentMembershipsApiPath, teacherQueueApiPath } from "./memberships";
 import type {
   JoinResponse,
   MembershipStatus,
@@ -35,3 +35,7 @@ export const rejectMembership = (id: string, reason: string | null) =>
 
 export const removeMembership = (id: string) =>
   apiRequest<TeacherMembershipResponse>(membershipActionApiPath("teacher", id, "remove"), { method: "POST" });
+
+/** One group's bounded summary: `pagination.total` for that status and the group's real `capacity`. */
+export const getQueueSummary = (groupId: string, status: MembershipStatus, signal?: AbortSignal) =>
+  apiRequest<TeacherMembershipsResponse>(queueSummaryApiPath(groupId, status), signal ? { signal } : {});

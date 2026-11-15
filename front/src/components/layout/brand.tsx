@@ -9,9 +9,11 @@ import { SITE } from "@/lib/constants";
  */
 export function Brand() {
   return (
-    <Link href="/" className="inline-flex items-center gap-2 text-primary">
-      <GraduationCap aria-hidden="true" className="size-7" />
-      <span className="text-xl font-extrabold">{SITE.name}</span>
+    <Link href="/" className="inline-flex shrink-0 items-center gap-2.5 rounded-control text-primary">
+      <span aria-hidden="true" className="inline-flex size-9 items-center justify-center rounded-control bg-gradient-brand text-white shadow-cta">
+        <GraduationCap className="size-5" />
+      </span>
+      <span className="text-lg font-extrabold tracking-tight sm:text-xl">{SITE.name}</span>
     </Link>
   );
 }

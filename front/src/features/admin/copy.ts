@@ -24,13 +24,52 @@ export const FILTER_LABELS: Record<TeacherFilter, string> = {
 export const ADMIN_COPY = {
   nav: {
     label: "قائمة الإدارة",
-    home: "لوحة الإدارة",
+    home: "لوحة التحكم",
     teachers: "إدارة المعلمين",
   },
 
   meta: {
+    home: "لوحة التحكم",
     teachers: "إدارة المعلمين",
     teacher: "بيانات المعلم",
+  },
+
+  home: {
+    eyebrow: (name: string) => `أهلًا، ${name}`,
+    title: "مرحبًا بك في لوحة الإدارة",
+    lead: "إدارة طلبات المعلمين ومتابعة العمليات الأساسية للمنصة من مكان واحد.",
+    primaryAction: "إدارة طلبات المعلمين",
+    overview: "نظرة عامة",
+    overviewNote: "الأعداد كما يعيدها الخادم لحظة تحميل الصفحة.",
+    counts: {
+      pending_approval: "طلبات قيد المراجعة",
+      approved: "معلمون معتمدون",
+      rejected: "طلبات مرفوضة",
+    },
+    countHint: {
+      pending_approval: "بانتظار قرارك",
+      approved: "حسابات معتمدة",
+      rejected: "لم تُعتمد",
+    },
+    viewList: "عرض القائمة",
+    countUnavailable: "غير متاح",
+    loadingCounts: "جارٍ تحميل الأعداد",
+    countsFailed: "تعذّر تحميل بعض الأعداد.",
+    recentTitle: "أحدث الطلبات قيد المراجعة",
+    recentLead: "أحدث المعلمين الذين ينتظرون قرارك.",
+    recentEmpty: "لا توجد طلبات قيد المراجعة حاليًا.",
+    recentEmptyHint: "تظهر هنا طلبات المعلمين الجديدة بعد أن يُكملوا تسجيلهم.",
+    recentLoading: "جارٍ تحميل أحدث الطلبات",
+    viewAll: "عرض كل الطلبات",
+    review: "مراجعة",
+    registeredOn: (date: string) => `سجّل في ${date}`,
+    noSubjects: "الملف غير مكتمل",
+    quickTitle: "إجراءات سريعة",
+    quick: {
+      pending: "مراجعة طلبات المعلمين",
+      approved: "عرض المعلمين المعتمدين",
+      all: "عرض جميع المعلمين",
+    },
   },
 
   list: {

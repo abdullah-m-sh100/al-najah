@@ -161,3 +161,36 @@ export function formatWait(seconds: number): string {
 
 const DATE_TIME = new Intl.DateTimeFormat("ar", { dateStyle: "long", timeStyle: "short", calendar: "gregory", numberingSystem: "latn" });
 export const formatMembershipDate = (iso: string): string => DATE_TIME.format(new Date(iso));
+
+// ----------------------------------------------------------------- summaries (dashboard home, group details)
+
+/**
+ * One group's bounded summary request: page 1 of a status queue with a tiny page size. Only `pagination.total` (the
+ * server's count for that status) and `capacity` (the server's approved count and limit) are used.
+ */
+export const queueSummaryApiPath = (groupId: string, status: MembershipStatus, pageSize = 1): string =>
+  `/teacher/groups/${encodeURIComponent(groupId)}/memberships?status=${status}&page=1&pageSize=${Math.min(Math.max(Math.trunc(pageSize), 1), MEMBERSHIP_PAGE_SIZE)}`;
+
+/** From this share of the limit a group is "almost full" (180 of 200). */
+export const NEAR_FULL_RATIO = 0.9;
+export type CapacityLevel = "open" | "near" | "full";
+
+/** Always from the API's own capacity (approved memberships of the group), never from a loaded page of rows. */
+export function capacityLevel(capacity: { approved: number; max: number }): CapacityLevel {
+  if (capacity.approved >= capacity.max) return "full";
+  if (capacity.approved >= Math.ceil(capacity.max * NEAR_FULL_RATIO)) return "near";
+  return "open";
+}
+
+/** Percentage of the limit, clamped to 0–100 (for the bar only; the text always states the numbers). */
+export const capacityPercent = (capacity: { approved: number; max: number }): number =>
+  capacity.max > 0 ? Math.min(100, Math.max(0, Math.round((capacity.approved / capacity.max) * 100))) : 0;
+
+/**
+ * A total over ALL the teacher's groups, or `null` when it cannot be known exactly: only when every group was loaded
+ * (`loaded === totalGroups`) and every per-group value is known. Never a sum over an incomplete page.
+ */
+export function completeSum(values: ReadonlyArray<number | null>, totalGroups: number): number | null {
+  if (values.length !== totalGroups || values.some((v) => v === null)) return null;
+  return (values as number[]).reduce((sum, v) => sum + v, 0);
+}

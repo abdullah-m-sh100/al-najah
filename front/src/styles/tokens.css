@@ -9,20 +9,25 @@
   --color-primary: #1e3a8a;
   --color-secondary: #3b82f6;
   --color-accent: #14b8a6;
-  --color-background: #f3f4f6;
+  --color-background: #f8fafc;
   --color-surface: #ffffff;
   --color-light-blue: #e0f2fe;
 
   /* ---------- Derived shades (hover / text on tints) ---------- */
   --color-primary-hover: #1a3277;
-  --color-secondary-hover: #2563eb;
+  --color-primary-deep: #172554; /* أغمق درجة للتدرجات الكبيرة */
+  --color-secondary-hover: #2563eb; /* نص أزرق بتباين 5.2:1 على الأبيض */
   --color-accent-strong: #0f766e; /* نص accent بتباين كافٍ على الخلفيات الفاتحة */
   --color-accent-soft: #ccfbf1;
+  --color-sky-soft: #f0f9ff;
+  --color-teal-soft: #f0fdfa;
 
   /* ---------- Text & borders ---------- */
-  --color-foreground: #111827;
-  --color-muted: #4b5563;
-  --color-border: #e5e7eb;
+  --color-foreground: #0f172a;
+  --color-muted: #475569; /* نص ثانوي: 7.6:1 على الأبيض */
+  --color-subtle: #64748b; /* بيانات وصفية قصيرة فقط: 4.8:1 على الأبيض */
+  --color-border: #e2e8f0;
+  --color-border-strong: #cbd5e1;
 
   /* ---------- Feedback ---------- */
   --color-danger: #b91c1c;
@@ -30,15 +35,37 @@
 
   /* ---------- Typography ---------- */
   --font-sans: var(--font-cairo), "Segoe UI", Tahoma, sans-serif;
+  /* عناوين مرنة: تكبر مع الشاشة دون قفزات بين نقاط التوقف */
+  --text-display: clamp(1.875rem, 1.2rem + 2.6vw, 3.25rem);
+  --text-display--line-height: 1.35;
+  --text-title: clamp(1.75rem, 1.4rem + 1.5vw, 2.5rem);
+  --text-title--line-height: 1.4;
 
   /* ---------- Radius ---------- */
   --radius-control: 0.75rem;
   --radius-card: 1rem;
+  --radius-panel: 1.5rem;
 
   /* ---------- Shadows ---------- */
   --shadow-card: 0 1px 2px rgb(30 58 138 / 0.06), 0 4px 16px rgb(30 58 138 / 0.06);
   --shadow-card-hover: 0 2px 4px rgb(30 58 138 / 0.08), 0 8px 24px rgb(30 58 138 / 0.12);
+  --shadow-soft: 0 1px 2px rgb(15 23 42 / 0.04), 0 2px 8px rgb(15 23 42 / 0.04);
+  --shadow-elevated: 0 2px 6px rgb(30 58 138 / 0.06), 0 28px 56px -16px rgb(30 58 138 / 0.22);
+  --shadow-cta: 0 8px 20px -8px rgb(37 99 235 / 0.55);
 
   /* ---------- Layout ---------- */
   --container-page: 72rem;
+  --container-reading: 42rem; /* عرض قراءة مريح للعناوين والفقرات التمهيدية */
+}
+
+/*
+ * Gradient presets. Every stop that sits behind or inside text keeps at least 4.5:1 with white
+ * (navy #1E3A8A, blue #2563EB, teal #0F766E). The bright brand blue/teal are used for glows only.
+ */
+:root {
+  --gradient-brand: linear-gradient(135deg, var(--color-primary) 0%, var(--color-secondary-hover) 100%);
+  --gradient-text: linear-gradient(90deg, var(--color-primary) 0%, var(--color-secondary-hover) 55%, var(--color-accent-strong) 100%);
+  --gradient-soft: linear-gradient(160deg, var(--color-sky-soft) 0%, #ffffff 45%, var(--color-teal-soft) 100%);
+  --gradient-cta: linear-gradient(125deg, var(--color-primary-deep) 0%, var(--color-primary) 35%, var(--color-secondary-hover) 70%, var(--color-accent-strong) 100%);
+  --focus-ring: 0 0 0 3px rgb(59 130 246 / 0.45);
 }

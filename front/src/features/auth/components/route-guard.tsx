@@ -5,7 +5,7 @@ import { useEffect, type ReactNode } from "react";
 
 import { Spinner } from "@/components/ui";
 
-import { afterLogin, decideAccess, requirementFor } from "../navigation";
+import { afterLogin, decideAccess, isInArea, requirementFor } from "../navigation";
 import { COPY } from "../copy";
 import { useAuth } from "./auth-provider";
 
@@ -45,8 +45,17 @@ function AccessGate({ children, next }: { children: ReactNode; next?: string | n
   return <PageSpinner label={decision.action === "wait" ? COPY.common.loadingPage : COPY.common.redirecting} />;
 }
 
-/** Wrap the layout of a protected area (`/teacher`, `/admin`, `/student`). The path decides the requirement. */
-export function RouteGuard({ children }: { children: ReactNode }) {
+/**
+ * Wrap the layout of a protected area (`/teacher`, `/admin`, `/student`). The path decides the requirement.
+ *
+ * `area` is the prefix this layout guards. With Cache Components, Next.js keeps up to three previous routes mounted but
+ * hidden (React `<Activity>`), and inside them `usePathname()` already returns the NEW address. Without this check the
+ * hidden `/admin` layout would judge `/teacher` for a teacher, decide "render" and mount the admin shell (hidden, and
+ * with no request — effects do not run while hidden — but still rendered). Outside its own area a guard renders nothing.
+ */
+export function RouteGuard({ children, area }: { children: ReactNode; area?: string }) {
+  const pathname = usePathname();
+  if (area !== undefined && !isInArea(pathname, area)) return null;
   return <AccessGate>{children}</AccessGate>;
 }
 

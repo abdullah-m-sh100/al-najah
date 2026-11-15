@@ -134,3 +134,12 @@ export function retryAfterOf(error: { details?: unknown }): number | null {
 
 const DATE = new Intl.DateTimeFormat("ar", { dateStyle: "long", calendar: "gregory", numberingSystem: "latn" });
 export const formatGroupDate = (iso: string): string => DATE.format(new Date(iso));
+
+// ----------------------------------------------------------------- dashboard home
+
+/** Groups the dashboard home shows (newest first). Also the most it will ever ask the membership API about. */
+export const HOME_GROUP_LIMIT = 6;
+
+/** The home's bounded request: page 1 with a few rows. Only those rows and `pagination.total` (the real count) are used. */
+export const groupsSummaryApiPath = (pageSize: number = HOME_GROUP_LIMIT): string =>
+  `/teacher/groups?page=1&pageSize=${Math.min(Math.max(Math.trunc(pageSize), 1), GROUP_PAGE_SIZE)}`;

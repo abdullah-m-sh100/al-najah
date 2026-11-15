@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, ChevronLeft, ChevronRight, RefreshCw } from "lucide-react";
+import { ArrowRight, ChevronLeft, ChevronRight, Inbox, RefreshCw } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
@@ -28,6 +28,7 @@ import {
   type MembershipFailureKind,
 } from "../memberships";
 import type { MembershipStatus, TeacherMembership, TeacherMembershipsResponse } from "../types";
+import { CapacityMeter } from "./capacity-meter";
 import { MembershipStatusBadge, membershipErrorMessage } from "./membership-ui";
 
 const T = MEMBERSHIP_COPY.teacher;
@@ -146,9 +147,9 @@ export function GroupStudentsView() {
 
   if (!validId || group.kind === "not_found") {
     return (
-      <div className="mx-auto w-full max-w-3xl px-4 py-8 sm:px-6">
-        <Card className="space-y-3">
-          <h1 className="text-xl font-bold text-primary">{T.notFoundTitle}</h1>
+      <div className="mx-auto w-full max-w-3xl">
+        <Card className="space-y-3 rounded-panel shadow-soft">
+          <h1 className="text-xl font-extrabold text-foreground">{T.notFoundTitle}</h1>
           <p className="text-muted">{T.notFoundBody}</p>
         </Card>
       </div>
@@ -165,14 +166,14 @@ export function GroupStudentsView() {
     : null;
 
   return (
-    <div className="mx-auto w-full max-w-page space-y-6 px-4 py-8 sm:px-6 lg:px-8">
+    <div className="space-y-6">
       <ButtonLink href={detailsHref(id)} variant="ghost" size="sm" className="min-h-11 -ms-3">
         <ArrowRight aria-hidden="true" className="size-4" />
         {T.back}
       </ButtonLink>
 
       <header className="flex flex-wrap items-end justify-between gap-4">
-        <h1 className="text-2xl font-extrabold break-words text-primary sm:text-3xl">
+        <h1 tabIndex={-1} className="min-w-0 text-2xl font-extrabold break-words text-foreground outline-none sm:text-[1.75rem]">
           {group.kind === "ready" ? T.title(group.name) : MEMBERSHIP_COPY.meta.teacherStudents}
         </h1>
         <Button variant="outline" size="sm" className="min-h-11" onClick={() => setReloads((n) => n + 1)}>
@@ -183,14 +184,14 @@ export function GroupStudentsView() {
 
       {group.kind === "error" && <Alert variant="danger">{group.message}</Alert>}
 
-      <div role="group" aria-label={T.tabsLabel} className="flex flex-wrap gap-2">
+      <div role="group" aria-label={T.tabsLabel} className="grid grid-cols-2 gap-1 rounded-panel border border-border bg-surface p-1 shadow-soft sm:inline-flex sm:flex-wrap">
         {MEMBERSHIP_STATUSES.map((status) => (
           <Button
             key={status}
             size="sm"
-            variant={tab === status ? "primary" : "outline"}
+            variant={tab === status ? "primary" : "ghost"}
             aria-pressed={tab === status}
-            className="min-h-11"
+            className={cn("min-h-11 px-4 font-bold sm:px-5", tab === status ? "shadow-soft" : "text-muted hover:bg-background hover:text-foreground")}
             onClick={() => chooseTab(status)}
           >
             {T.tabs[status]}
@@ -221,14 +222,20 @@ export function GroupStudentsView() {
 
       {current?.kind === "ready" && (
         <>
-          <CapacityMeter approved={current.data.capacity.approved} max={current.data.capacity.max} />
+          <section aria-label={T.capacityLabel} className="rounded-panel border border-border bg-surface p-5 shadow-soft">
+            <CapacityMeter capacity={current.data.capacity} />
+            <p className="mt-3 text-xs leading-6 text-subtle">{T.capacityNote}</p>
+          </section>
           <p className="text-sm text-muted">{T.total(current.data.pagination.total)}</p>
           {current.data.memberships.length === 0 ? (
-            <Card>
-              <p className="text-muted">{T.empty[tab]}</p>
-            </Card>
+            <div className="flex flex-col items-center gap-2 rounded-panel border border-dashed border-border-strong bg-surface px-6 py-12 text-center">
+              <span aria-hidden="true" className="inline-flex size-12 items-center justify-center rounded-full bg-background text-subtle">
+                <Inbox className="size-6" />
+              </span>
+              <p className="font-bold text-foreground">{T.empty[tab]}</p>
+            </div>
           ) : (
-            <ul className="grid gap-4 md:grid-cols-2" aria-label={T.tabs[tab]}>
+            <ul className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3" aria-label={T.tabs[tab]}>
               {current.data.memberships.map((membership) => (
                 <li key={membership.id}>
                   <MembershipCard membership={membership} disabled={busy} full={isGroupFull(current.data.capacity)} onAction={open} />
@@ -286,25 +293,6 @@ export function GroupStudentsView() {
   );
 }
 
-/** The real approved count out of the limit; the text always says it (the bar is decoration). */
-function CapacityMeter({ approved, max }: { approved: number; max: number }) {
-  const full = approved >= max;
-  return (
-    <Card className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-base font-bold text-primary">{T.capacityLabel}</h2>
-        <p className="font-semibold" data-testid="group-capacity">
-          {T.capacity(approved, max)}
-        </p>
-      </div>
-      <div aria-hidden="true" className="h-2 w-full overflow-hidden rounded-full bg-background">
-        <div className={cn("h-full rounded-full", full ? "bg-danger" : "bg-accent")} style={{ width: `${Math.min(100, (approved / max) * 100)}%` }} />
-      </div>
-      {full && <p className="text-sm leading-7 text-danger">{T.full}</p>}
-    </Card>
-  );
-}
-
 function MembershipCard({
   membership,
   disabled,
@@ -317,9 +305,9 @@ function MembershipCard({
   onAction: (kind: Action["kind"], m: TeacherMembership) => void;
 }) {
   return (
-    <Card className="flex h-full flex-col gap-3">
+    <Card className="flex h-full flex-col gap-3 rounded-panel p-5 shadow-soft">
       <div className="flex flex-wrap items-start justify-between gap-2">
-        <h2 className="min-w-0 text-lg font-bold break-words text-primary">{membership.student.fullName}</h2>
+        <h2 className="min-w-0 text-lg font-extrabold break-words text-foreground">{membership.student.fullName}</h2>
         <MembershipStatusBadge status={membership.status} />
       </div>
       <dl className="grid gap-2 text-sm">
@@ -354,19 +342,19 @@ function MembershipCard({
       {membership.status === "removed" && <p className="text-sm text-muted">{membership.removedBy === "student" ? T.removedByStudent : T.removedByTeacher}</p>}
       <p className="sr-only">{T.emailNote}</p>
       {(membership.status === "pending" || membership.status === "approved") && (
-        <div className={cn("mt-auto flex flex-wrap gap-2 pt-2")}>
+        <div className="mt-auto flex flex-wrap gap-2 border-t border-border pt-4">
           {membership.status === "pending" && (
             <>
-              <Button size="sm" className="min-h-11" disabled={disabled || full} title={full ? T.full : undefined} onClick={() => onAction("approve", membership)}>
+              <Button size="sm" className="min-h-11 flex-1" disabled={disabled || full} title={full ? T.full : undefined} onClick={() => onAction("approve", membership)}>
                 {T.approve}
               </Button>
-              <Button size="sm" variant="outline" className="min-h-11" disabled={disabled} onClick={() => onAction("reject", membership)}>
+              <Button size="sm" variant="outline" className="min-h-11 flex-1 border-danger/40 text-danger hover:border-danger hover:bg-danger-soft" disabled={disabled} onClick={() => onAction("reject", membership)}>
                 {T.reject}
               </Button>
             </>
           )}
           {membership.status === "approved" && (
-            <Button size="sm" variant="outline" className="min-h-11" disabled={disabled} onClick={() => onAction("remove", membership)}>
+            <Button size="sm" variant="outline" className="min-h-11 border-danger/40 text-danger hover:border-danger hover:bg-danger-soft" disabled={disabled} onClick={() => onAction("remove", membership)}>
               {T.remove}
             </Button>
           )}

@@ -1,0 +1,122 @@
+/**
+ * The teacher dashboard's own data and route rules — pure, loaded directly by the Node unit tests (no runtime imports).
+ * The role-neutral helpers live in `src/lib/dashboard.ts`.
+ *
+ * Only the real teacher routes appear. Student management belongs to ONE group (`/teacher/groups/students?id=`), so it
+ * is reached from that group, never from a global menu entry. The header search is a NAVIGATION search: the groups API
+ * has no search parameter, so it never pretends to search groups.
+ */
+
+export const TEACHER_HOME_ROUTE = "/teacher";
+export const TEACHER_GROUPS_ROUTE = "/teacher/groups";
+export const TEACHER_GROUP_CREATE_ROUTE = "/teacher/groups/new";
+export const TEACHER_GROUP_DETAILS_ROUTE = "/teacher/groups/details";
+export const TEACHER_GROUP_STUDENTS_ROUTE = "/teacher/groups/students";
+/** The pending teacher's screen: no dashboard shell (that teacher has no dashboard yet). */
+export const TEACHER_PENDING_ROUTE = "/teacher/pending-approval";
+
+/** A separate key from the admin one: each dashboard keeps its own UI preference. */
+export const TEACHER_SIDEBAR_STORAGE_KEY = "alnajah.teacher.sidebar";
+
+export const TEACHER_SHELL_COPY = {
+  brandSubtitle: "لوحة المعلم",
+  navLabel: "قائمة المعلم",
+  drawerLabel: "قائمة المعلم",
+  role: "معلم",
+  search: {
+    label: "البحث في صفحات لوحة المعلم",
+    placeholder: "ابحث عن صفحة...",
+    empty: "لا توجد صفحة مطابقة.",
+    emptyHint: "جرّب: مجموعاتي، إنشاء، الرئيسية.",
+    scopeNote: "يبحث في صفحات لوحة المعلم فقط، لا في أسماء المجموعات.",
+  },
+  titles: {
+    home: "لوحة التحكم",
+    groups: "مجموعاتي",
+    create: "إنشاء مجموعة",
+    details: "تفاصيل المجموعة",
+    students: "طلاب المجموعة",
+    fallback: "لوحة المعلم",
+  },
+} as const;
+
+export type TeacherNavIcon = "dashboard" | "groups" | "create";
+
+export interface TeacherNavItem {
+  id: "home" | "groups";
+  href: string;
+  label: string;
+  icon: TeacherNavIcon;
+}
+
+/** Two entries only: creating a group is an action inside «مجموعاتي», and students belong to a group. */
+export const TEACHER_NAV_ITEMS: readonly TeacherNavItem[] = [
+  { id: "home", href: TEACHER_HOME_ROUTE, label: TEACHER_SHELL_COPY.titles.home, icon: "dashboard" },
+  { id: "groups", href: TEACHER_GROUPS_ROUTE, label: TEACHER_SHELL_COPY.titles.groups, icon: "groups" },
+];
+
+const pathOnly = (raw: string): string => {
+  const path = (raw.split(/[?#]/, 1)[0] ?? "").replace(/\/+$/, "");
+  return path === "" ? "/" : path;
+};
+const within = (path: string, prefix: string): boolean => path === prefix || path.startsWith(`${prefix}/`);
+
+/** `/teacher` is active only on itself; «مجموعاتي» on the list and on every group page (new, details, students). */
+export function isTeacherNavActive(item: Pick<TeacherNavItem, "href">, pathname: string): boolean {
+  const path = pathOnly(pathname);
+  return item.href === TEACHER_HOME_ROUTE ? path === TEACHER_HOME_ROUTE : within(path, item.href);
+}
+
+/** The header title of a teacher path. The most specific route wins. */
+export function teacherPageTitle(pathname: string): string {
+  const path = pathOnly(pathname);
+  const T = TEACHER_SHELL_COPY.titles;
+  if (within(path, TEACHER_GROUP_CREATE_ROUTE)) return T.create;
+  if (within(path, TEACHER_GROUP_DETAILS_ROUTE)) return T.details;
+  if (within(path, TEACHER_GROUP_STUDENTS_ROUTE)) return T.students;
+  if (within(path, TEACHER_GROUPS_ROUTE)) return T.groups;
+  if (path === TEACHER_HOME_ROUTE) return T.home;
+  return T.fallback;
+}
+
+/** The teacher shell is used on every teacher page except the pending-approval screen. */
+export const usesTeacherShell = (pathname: string): boolean => {
+  const path = pathOnly(pathname);
+  return within(path, TEACHER_HOME_ROUTE) && !within(path, TEACHER_PENDING_ROUTE);
+};
+
+export interface TeacherSearchDestination {
+  id: string;
+  href: string;
+  title: string;
+  description: string;
+  icon: TeacherNavIcon;
+  keywords: readonly string[];
+}
+
+export const TEACHER_SEARCH_DESTINATIONS: readonly TeacherSearchDestination[] = [
+  {
+    id: "home",
+    href: TEACHER_HOME_ROUTE,
+    title: "لوحة التحكم",
+    description: "نظرة عامة على مجموعاتك وطلبات الطلاب",
+    icon: "dashboard",
+    keywords: ["الرئيسية", "نظرة عامة", "ملخص", "طلبات", "الطلاب"],
+  },
+  {
+    id: "groups",
+    href: TEACHER_GROUPS_ROUTE,
+    title: "مجموعاتي",
+    description: "كل مجموعاتك التعليمية ورموز الانضمام",
+    icon: "groups",
+    keywords: ["المجموعات", "مجموعة", "رمز", "رموز الانضمام", "الطلاب", "إدارة الطلاب", "قائمة"],
+  },
+  {
+    id: "create",
+    href: TEACHER_GROUP_CREATE_ROUTE,
+    title: "إنشاء مجموعة جديدة",
+    description: "مجموعاتي · أنشئ مجموعة واحصل على رمز انضمام",
+    icon: "create",
+    keywords: ["جديد", "جديدة", "إضافة", "مجموعة", "إنشاء"],
+  },
+];

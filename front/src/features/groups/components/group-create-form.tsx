@@ -1,5 +1,6 @@
 "use client";
 
+import { FolderPlus } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useRef, useState, type FormEvent } from "react";
 
@@ -76,12 +77,19 @@ export function GroupCreateForm() {
   };
 
   return (
-    <div className="mx-auto w-full max-w-2xl px-4 py-8 sm:px-6">
-      <Card className="space-y-6">
-        <header className="space-y-2">
-          <h1 className="text-2xl font-extrabold text-primary">{GROUPS_COPY.form.title}</h1>
-          <p className="text-muted">{GROUPS_COPY.form.subtitle}</p>
-        </header>
+    <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start">
+      <Card className="space-y-6 rounded-panel p-6 shadow-soft sm:p-8">
+        <div className="flex items-start gap-3">
+          <span aria-hidden="true" className="inline-flex size-11 shrink-0 items-center justify-center rounded-control bg-gradient-soft text-primary ring-1 ring-secondary/15">
+            <FolderPlus className="size-5" />
+          </span>
+          <div>
+            <h1 tabIndex={-1} className="text-lg font-extrabold text-foreground outline-none sm:text-xl">
+              {GROUPS_COPY.form.title}
+            </h1>
+            <p className="text-muted">{GROUPS_COPY.form.subtitle}</p>
+          </div>
+        </div>
 
         <div aria-live="assertive">
           {failure && (
@@ -126,8 +134,8 @@ export function GroupCreateForm() {
             disabled={submitting}
             rows={4}
           />
-          <div className="flex flex-wrap gap-3">
-            <Button type="submit" loading={submitting} className="min-h-11">
+          <div className="flex flex-col-reverse gap-3 border-t border-border pt-5 sm:flex-row">
+            <Button type="submit" loading={submitting} className="min-h-11 bg-gradient-brand shadow-cta hover:brightness-110">
               {submitting ? GROUPS_COPY.form.submitting : GROUPS_COPY.form.submit}
             </Button>
             <ButtonLink href={GROUP_ROUTES.list} variant="outline" className="min-h-11">
@@ -136,6 +144,22 @@ export function GroupCreateForm() {
           </div>
         </form>
       </Card>
+
+      <aside aria-labelledby="group-next-title" className="rounded-panel border border-border bg-surface p-5 shadow-soft">
+        <h2 id="group-next-title" className="font-extrabold text-foreground">
+          {GROUPS_COPY.form.nextTitle}
+        </h2>
+        <ol className="mt-4 space-y-3">
+          {GROUPS_COPY.form.nextSteps.map((step, index) => (
+            <li key={step} className="flex items-start gap-3 text-sm leading-7 text-muted">
+              <span aria-hidden="true" className="mt-0.5 inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-light-blue text-xs font-extrabold text-primary">
+                {index + 1}
+              </span>
+              <span>{step}</span>
+            </li>
+          ))}
+        </ol>
+      </aside>
     </div>
   );
 }

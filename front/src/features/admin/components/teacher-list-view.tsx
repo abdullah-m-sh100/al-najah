@@ -60,13 +60,15 @@ export function TeacherListView() {
   const current = loaded?.key === requestKey ? loaded : null;
 
   return (
-    <div className="mx-auto w-full max-w-page space-y-6 px-4 py-8 sm:px-6 lg:px-8">
-      <header className="space-y-2">
-        <h1 id={headingId} className="text-2xl font-extrabold text-primary sm:text-3xl">
+    <div className="space-y-6">
+      {/* The admin header already shows «إدارة المعلمين» as the visible page title, so the page's single h1 is kept
+          for assistive technology and in-page focus only, not repeated on screen. */}
+      <div>
+        <h1 id={headingId} tabIndex={-1} className="sr-only">
           {ADMIN_COPY.list.title}
         </h1>
-        <p className="text-muted">{ADMIN_COPY.list.subtitle}</p>
-      </header>
+        <p className="text-muted sm:text-lg">{ADMIN_COPY.list.subtitle}</p>
+      </div>
 
       <FilterBar active={query.filter} />
 
@@ -100,7 +102,7 @@ export function TeacherListView() {
 function FilterBar({ active }: { active: ListQuery["filter"] }) {
   return (
     <nav aria-label={ADMIN_COPY.list.filterLabel}>
-      <ul className="flex flex-wrap gap-2">
+      <ul className="grid grid-cols-2 gap-1 rounded-panel border border-border bg-surface p-1 shadow-soft sm:inline-flex sm:max-w-full sm:flex-wrap">
         {TEACHER_FILTERS.map((filter) => {
           const current = filter === active;
           return (
@@ -109,10 +111,10 @@ function FilterBar({ active }: { active: ListQuery["filter"] }) {
                 href={filterHref(filter)}
                 aria-current={current ? "page" : undefined}
                 className={cn(
-                  "inline-flex min-h-11 items-center rounded-full border px-5 text-sm font-semibold transition-colors",
+                  "flex min-h-11 items-center justify-center rounded-control px-4 text-sm font-bold transition-colors sm:px-5",
                   current
-                    ? "border-primary bg-primary text-white"
-                    : "border-border bg-surface text-primary hover:border-secondary hover:bg-light-blue",
+                    ? "bg-primary text-white shadow-soft"
+                    : "text-muted hover:bg-background hover:text-foreground",
                 )}
               >
                 {FILTER_LABELS[filter]}
@@ -131,8 +133,8 @@ function Results({ data, query }: { data: TeacherListResponse; query: ListQuery 
   if (teachers.length === 0) {
     const beyond = pagination.total > 0 && query.page > pagination.totalPages;
     return (
-      <Card className="space-y-3 text-center">
-        <p className="text-lg font-semibold text-primary">
+      <Card className="space-y-3 rounded-panel py-10 text-center shadow-soft">
+        <p className="text-lg font-bold text-foreground">
           {beyond ? ADMIN_COPY.list.beyondLastPage : ADMIN_COPY.list.empty[query.filter]}
         </p>
         {beyond && (
@@ -173,13 +175,13 @@ function TeachersTable({ teachers, query }: { teachers: AdminTeacherSummary[]; q
       role="region"
       aria-labelledby={captionId}
       tabIndex={0}
-      className="hidden overflow-x-auto rounded-card border border-border bg-surface shadow-card md:block"
+      className="hidden overflow-x-auto rounded-panel border border-border bg-surface shadow-soft md:block"
     >
       <table className="w-full min-w-[44rem] border-collapse text-start">
         <caption id={captionId} className="sr-only">
           {ADMIN_COPY.list.tableCaption(FILTER_LABELS[query.filter])}
         </caption>
-        <thead className="bg-background text-sm text-muted">
+        <thead className="bg-background/80 text-sm text-muted">
           <tr>
             <th scope="col" className="px-4 py-3 text-start font-semibold">{ADMIN_COPY.list.name}</th>
             <th scope="col" className="px-4 py-3 text-start font-semibold">{ADMIN_COPY.list.email}</th>
@@ -190,8 +192,8 @@ function TeachersTable({ teachers, query }: { teachers: AdminTeacherSummary[]; q
         </thead>
         <tbody>
           {teachers.map((teacher) => (
-            <tr key={teacher.id} className="border-t border-border align-middle">
-              <th scope="row" className="px-4 py-3 text-start font-semibold">
+            <tr key={teacher.id} className="border-t border-border align-middle transition-colors hover:bg-sky-soft/60">
+              <th scope="row" className="px-4 py-3.5 text-start font-bold text-foreground">
                 <span className="block">{teacher.fullName}</span>
                 {teacher.teacherProfile === null && <span className="text-sm font-normal text-danger">{ADMIN_COPY.list.profileMissing}</span>}
               </th>
@@ -221,9 +223,9 @@ function TeachersCards({ teachers, query }: { teachers: AdminTeacherSummary[]; q
     <ul className="space-y-3 md:hidden" aria-label={ADMIN_COPY.list.tableCaption(FILTER_LABELS[query.filter])}>
       {teachers.map((teacher) => (
         <li key={teacher.id}>
-          <Card className="space-y-3 p-4">
+          <Card className="space-y-3 rounded-panel p-4 shadow-soft">
             <div className="flex flex-wrap items-start justify-between gap-2">
-              <p className="min-w-0 font-bold text-primary">{teacher.fullName}</p>
+              <p className="min-w-0 font-bold text-foreground">{teacher.fullName}</p>
               <TeacherStatusBadge status={teacher.status} />
             </div>
             <dl className="grid gap-2 text-sm">

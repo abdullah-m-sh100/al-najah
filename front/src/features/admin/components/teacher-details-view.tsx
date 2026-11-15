@@ -162,7 +162,7 @@ export function TeacherDetailsView() {
   };
 
   return (
-    <div className="mx-auto w-full max-w-4xl space-y-6 px-4 py-8 sm:px-6">
+    <div className="mx-auto w-full max-w-4xl space-y-6">
       <ButtonLink href={backHref} variant="ghost" size="sm" className="min-h-11 -ms-3">
         <ArrowRight aria-hidden="true" className="size-4" />
         {ADMIN_COPY.details.back}
@@ -185,8 +185,8 @@ export function TeacherDetailsView() {
 
       {shown?.kind === "error" &&
         (shown.failure === "not_found" ? (
-          <Card className="space-y-3">
-            <h1 className="text-xl font-bold text-primary">{ADMIN_COPY.details.notFoundTitle}</h1>
+          <Card className="space-y-3 rounded-panel shadow-soft">
+            <h1 className="text-xl font-extrabold text-foreground">{ADMIN_COPY.details.notFoundTitle}</h1>
             <p className="text-muted">{ADMIN_COPY.details.notFoundBody}</p>
             <ButtonLink href={backHref} variant="outline" size="sm">
               {ADMIN_COPY.details.back}
@@ -287,12 +287,12 @@ function TeacherRecord({
   return (
     <div className="space-y-6" aria-busy={busy || undefined}>
       <header className="flex flex-wrap items-center gap-3">
-        <h1 className="text-2xl font-extrabold text-primary sm:text-3xl">{teacher.fullName}</h1>
+        <h1 tabIndex={-1} className="text-2xl font-extrabold text-foreground outline-none sm:text-[1.75rem]">{teacher.fullName}</h1>
         <TeacherStatusBadge status={teacher.status} />
       </header>
 
-      <Card className="space-y-4">
-        <h2 className="text-lg font-bold text-primary">{ADMIN_COPY.details.accountSection}</h2>
+      <Card className="space-y-4 rounded-panel shadow-soft">
+        <h2 className="text-lg font-extrabold text-foreground">{ADMIN_COPY.details.accountSection}</h2>
         <dl className="grid gap-4 sm:grid-cols-2">
           <Field label={ADMIN_COPY.details.fullName}>{teacher.fullName}</Field>
           <Field label={ADMIN_COPY.details.email}>
@@ -329,8 +329,8 @@ function TeacherRecord({
       </Card>
 
       {profile ? (
-        <Card className="space-y-4">
-          <h2 className="text-lg font-bold text-primary">{ADMIN_COPY.details.profileSection}</h2>
+        <Card className="space-y-4 rounded-panel shadow-soft">
+          <h2 className="text-lg font-extrabold text-foreground">{ADMIN_COPY.details.profileSection}</h2>
           <dl className="grid gap-4 sm:grid-cols-2">
             <Field label={ADMIN_COPY.details.subjects}>
               <ul className="flex flex-wrap gap-2">
@@ -366,8 +366,8 @@ function TeacherRecord({
         </Alert>
       )}
 
-      <Card className="space-y-4">
-        <h2 className="text-lg font-bold text-primary">{ADMIN_COPY.details.decisionSection}</h2>
+      <Card className="space-y-4 rounded-panel shadow-soft">
+        <h2 className="text-lg font-extrabold text-foreground">{ADMIN_COPY.details.decisionSection}</h2>
         {canDecide(teacher) ? (
           <>
             <p className="text-muted">{ADMIN_COPY.details.pendingNote}</p>

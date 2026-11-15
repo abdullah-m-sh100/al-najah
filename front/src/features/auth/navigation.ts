@@ -45,6 +45,12 @@ export type AccessDecision =
 const startsWithSegment = (pathname: string, prefix: string): boolean =>
   pathname === prefix || pathname.startsWith(`${prefix}/`);
 
+/** The path is the area itself or one of its sub-paths (`/admin/teachers` is in `/admin`, `/administrator` is not). */
+export function isInArea(rawPathname: string, area: string): boolean {
+  const pathname = normalizePathname(rawPathname);
+  return startsWithSegment(pathname, area);
+}
+
 /** Path without query, hash or trailing slash. */
 export function normalizePathname(raw: string): string {
   const withoutQuery = raw.split(/[?#]/, 1)[0] ?? "";
@@ -90,7 +96,10 @@ export function homeFor(user: Pick<AuthUser, "role" | "status">): string | null 
       if (user.status === "pending_approval") return ROUTES.teacherPending;
       return null;
     case "admin":
-      return ROUTES.admin; // admins are always approved (§2.1)
+      // Same rule as the API (`requireAuth → requireRole("admin") → requireApproved`): only an APPROVED admin has the
+      // admin area. Admins are created approved (§2.1), but should one ever not be, the shell is not shown while
+      // every admin request would answer `403 ACCOUNT_NOT_APPROVED`.
+      return user.status === "approved" ? ROUTES.admin : null;
     case "student":
       return user.status === "approved" ? ROUTES.student : null;
     default:

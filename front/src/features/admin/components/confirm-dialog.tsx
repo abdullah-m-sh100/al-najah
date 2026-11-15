@@ -59,7 +59,8 @@ export function ConfirmDialog({
       if (back && back.isConnected && !(back as HTMLButtonElement).disabled) {
         back.focus();
       } else {
-        const heading = document.querySelector<HTMLElement>("main h1");
+        // The first RENDERED h1: a page kept hidden by the router after a navigation must not receive focus.
+        const heading = [...document.querySelectorAll<HTMLElement>("main h1")].find((h) => h.checkVisibility());
         if (heading) {
           heading.tabIndex = -1;
           heading.focus();
@@ -83,10 +84,10 @@ export function ConfirmDialog({
         event.preventDefault();
         if (!busy) onCancel();
       }}
-      className="m-auto w-[min(32rem,calc(100vw-2rem))] rounded-card border border-border bg-surface p-0 text-foreground shadow-card-hover backdrop:bg-primary/40"
+      className="m-auto w-[min(32rem,calc(100vw-2rem))] rounded-panel border border-border bg-surface p-0 text-foreground shadow-elevated backdrop:bg-slate-900/45 backdrop:backdrop-blur-[2px]"
     >
-      <form onSubmit={submit} className="space-y-4 p-6" aria-busy={busy || undefined}>
-        <h2 id={titleId} className="text-xl font-bold text-primary">
+      <form onSubmit={submit} className="space-y-4 p-6 sm:p-7" aria-busy={busy || undefined}>
+        <h2 id={titleId} className="text-xl font-extrabold text-foreground">
           {title}
         </h2>
         <p id={descriptionId} className="leading-8 text-muted">

@@ -1,12 +1,16 @@
 "use client";
 
-import { ArrowRight, Copy, Users } from "lucide-react";
+import { ArrowLeft, ArrowRight, CalendarDays, Clock, Copy, KeyRound, Users } from "lucide-react";
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
 import { Alert, Button, ButtonLink, Card, Spinner } from "@/components/ui";
 import { useAuth } from "@/features/auth/components/auth-provider";
+import { getQueueSummary } from "@/features/memberships/api";
+import { CapacityMeter } from "@/features/memberships/components/capacity-meter";
 import { MEMBERSHIP_COPY } from "@/features/memberships/copy";
+import type { GroupCapacity } from "@/features/memberships/types";
 import { studentsHref } from "@/features/memberships/memberships";
 import { isApiError } from "@/lib/api-client";
 
@@ -56,13 +60,15 @@ export function GroupDetailsView() {
   const current: Loaded | null = validId ? (loaded?.key === requestKey ? loaded : null) : { key: requestKey, kind: "error", failure: "not_found", message: "" };
 
   return (
-    <div className="mx-auto w-full max-w-3xl space-y-6 px-4 py-8 sm:px-6">
-      <ButtonLink href={GROUP_ROUTES.list} variant="ghost" size="sm" className="min-h-11 -ms-3">
-        <ArrowRight aria-hidden="true" className="size-4" />
-        {GROUPS_COPY.details.back}
-      </ButtonLink>
-
-      <div aria-live="polite">{justCreated && current?.kind === "ready" && <Alert variant="success">{GROUPS_COPY.details.created}</Alert>}</div>
+    <div className="mx-auto w-full max-w-5xl space-y-6">
+      {/* The success notice lives with the back link, so the empty live region adds no gap above the title. */}
+      <div className="space-y-4">
+        <ButtonLink href={GROUP_ROUTES.list} variant="ghost" size="sm" className="min-h-11 -ms-3">
+          <ArrowRight aria-hidden="true" className="size-4" />
+          {GROUPS_COPY.details.back}
+        </ButtonLink>
+        <div aria-live="polite">{justCreated && current?.kind === "ready" && <Alert variant="success">{GROUPS_COPY.details.created}</Alert>}</div>
+      </div>
 
       {current === null && (
         <div className="flex justify-center py-16">
@@ -72,8 +78,8 @@ export function GroupDetailsView() {
 
       {current?.kind === "error" &&
         (current.failure === "not_found" ? (
-          <Card className="space-y-3">
-            <h1 className="text-xl font-bold text-primary">{GROUPS_COPY.details.notFoundTitle}</h1>
+          <Card className="space-y-3 rounded-panel shadow-soft">
+            <h1 className="text-xl font-extrabold text-foreground">{GROUPS_COPY.details.notFoundTitle}</h1>
             <p className="text-muted">{GROUPS_COPY.details.notFoundBody}</p>
             <ButtonLink href={GROUP_ROUTES.list} variant="outline" size="sm">
               {GROUPS_COPY.details.back}
@@ -99,28 +105,87 @@ function GroupRecord({ group }: { group: TeacherGroup }) {
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
-        <h1 className="min-w-0 text-2xl font-extrabold break-words text-primary sm:text-3xl">{group.name}</h1>
-        <ButtonLink href={studentsHref(group.id)} className="min-h-11">
+        <div className="min-w-0">
+          <h1 tabIndex={-1} className="text-2xl font-extrabold break-words text-foreground outline-none sm:text-[1.75rem]">{group.name}</h1>
+          <p className="mt-1 flex items-center gap-1.5 text-sm text-muted">
+            <CalendarDays aria-hidden="true" className="size-4" />
+            {GROUPS_COPY.details.createdAt}: <time dateTime={group.createdAt}>{formatGroupDate(group.createdAt)}</time>
+          </p>
+        </div>
+        <ButtonLink href={studentsHref(group.id)} className="min-h-11 w-full bg-gradient-brand shadow-cta hover:brightness-110 sm:w-auto">
           <Users aria-hidden="true" className="size-4" />
           {MEMBERSHIP_COPY.teacher.manage}
         </ButtonLink>
       </div>
-      <InvitationCode code={group.code} />
-      <Card>
-        <dl className="grid gap-4 sm:grid-cols-2">
-          <div className="min-w-0 space-y-1 sm:col-span-2">
-            <dt className="text-sm text-muted">{GROUPS_COPY.details.description}</dt>
-            <dd className="whitespace-pre-line break-words leading-8">{group.description ?? GROUPS_COPY.list.noDescription}</dd>
-          </div>
-          <div className="space-y-1">
-            <dt className="text-sm text-muted">{GROUPS_COPY.details.createdAt}</dt>
-            <dd className="font-semibold">
-              <time dateTime={group.createdAt}>{formatGroupDate(group.createdAt)}</time>
-            </dd>
-          </div>
-        </dl>
-      </Card>
+
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start">
+        <div className="space-y-6">
+          <InvitationCode code={group.code} />
+          <section aria-labelledby="group-description-title" className="rounded-panel border border-border bg-surface p-6 shadow-soft">
+            <h2 id="group-description-title" className="text-lg font-extrabold text-foreground">
+              {GROUPS_COPY.details.description}
+            </h2>
+            <p className="mt-2 whitespace-pre-line break-words leading-8 text-muted">{group.description ?? GROUPS_COPY.list.noDescription}</p>
+          </section>
+        </div>
+        <StudentsSummary groupId={group.id} groupName={group.name} />
+      </div>
     </div>
+  );
+}
+
+type Summary = { kind: "loading" } | { kind: "ready"; pending: number; capacity: GroupCapacity } | { kind: "error" };
+
+/** One bounded request (page 1, one row of the pending queue): the server's pending count and the group's capacity. */
+function StudentsSummary({ groupId, groupName }: { groupId: string; groupName: string }) {
+  const { reportApiError } = useAuth();
+  const [summary, setSummary] = useState<Summary>({ kind: "loading" });
+  const M = MEMBERSHIP_COPY.teacher;
+
+  useEffect(() => {
+    const controller = new AbortController();
+    getQueueSummary(groupId, "pending", controller.signal)
+      .then((data) => setSummary({ kind: "ready", pending: data.pagination.total, capacity: data.capacity }))
+      .catch((error: unknown) => {
+        if (controller.signal.aborted || reportApiError(error)) return;
+        setSummary({ kind: "error" });
+      });
+    return () => controller.abort();
+  }, [groupId, reportApiError]);
+
+  return (
+    <section aria-labelledby="group-students-summary" aria-busy={summary.kind === "loading" || undefined} className="rounded-panel border border-border bg-surface p-5 shadow-soft">
+      <h2 id="group-students-summary" className="text-lg font-extrabold text-foreground">
+        {M.summaryTitle}
+      </h2>
+      {summary.kind === "loading" && (
+        <div className="mt-4 space-y-3" aria-hidden="true">
+          <span className="block h-14 animate-pulse rounded-control bg-background" />
+          <span className="block h-10 animate-pulse rounded-control bg-background" />
+        </div>
+      )}
+      {summary.kind === "error" && <p className="mt-3 text-sm text-danger">{M.summaryFailed}</p>}
+      {summary.kind === "ready" && (
+        <div className="mt-4 space-y-4">
+          <Link
+            href={studentsHref(groupId)}
+            className="flex items-center gap-3 rounded-control border border-border p-3 transition-colors hover:border-secondary/40 hover:bg-sky-soft/60"
+          >
+            <span aria-hidden="true" className="inline-flex size-10 shrink-0 items-center justify-center rounded-control bg-accent-soft text-accent-strong">
+              <Clock className="size-5" />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-2xl leading-tight font-extrabold text-foreground tabular-nums">{summary.pending}</span>
+              <span className="block text-sm text-muted">{M.pendingSummary}</span>
+            </span>
+            <ArrowLeft aria-hidden="true" className="size-4 text-subtle" />
+            <span className="sr-only">{M.manage}: {groupName}</span>
+          </Link>
+          <CapacityMeter capacity={summary.capacity} />
+          <p className="text-xs leading-6 text-subtle">{M.capacityNote}</p>
+        </div>
+      )}
+    </section>
   );
 }
 
@@ -153,10 +218,13 @@ function InvitationCode({ code }: { code: string }) {
   };
 
   return (
-    <Card className="space-y-4 border-secondary/40 bg-light-blue/40">
-      <h2 className="text-lg font-bold text-primary">{GROUPS_COPY.details.codeTitle}</h2>
+    <section aria-labelledby="group-code-title" className="space-y-4 rounded-panel border border-secondary/30 bg-gradient-soft p-6 shadow-soft">
+      <h2 id="group-code-title" className="flex items-center gap-2 text-lg font-extrabold text-foreground">
+        <KeyRound aria-hidden="true" className="size-5 text-primary" />
+        {GROUPS_COPY.details.codeTitle}
+      </h2>
       <p dir="ltr" className="text-center">
-        <code ref={codeRef} className="inline-block select-all rounded-control bg-surface px-4 py-2 font-mono text-3xl font-extrabold tracking-[0.3em] text-primary sm:text-4xl">
+        <code ref={codeRef} className="inline-block max-w-full select-all rounded-control border border-dashed border-secondary/40 bg-surface px-4 py-3 font-mono text-2xl font-extrabold tracking-[0.25em] break-all text-primary shadow-soft min-[380px]:text-3xl sm:text-4xl">
           {formatted}
         </code>
       </p>
@@ -171,6 +239,6 @@ function InvitationCode({ code }: { code: string }) {
         </p>
       </div>
       <p className="text-sm leading-7 text-muted">{GROUPS_COPY.details.codeHint}</p>
-    </Card>
+    </section>
   );
 }
