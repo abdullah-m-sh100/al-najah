@@ -4,11 +4,12 @@ import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 
 import { usesTeacherShell } from "@/features/groups/teacher-shell";
+import { usesStudentShell } from "@/features/memberships/student-shell";
 
 const isAdminArea = (pathname: string): boolean => pathname === "/admin" || pathname.startsWith("/admin/");
 
-/** The admin and teacher dashboards bring their own shell (sidebar, header and `<main>`). */
-export const usesDashboardShell = (pathname: string): boolean => isAdminArea(pathname) || usesTeacherShell(pathname);
+/** The admin, teacher and student dashboards bring their own shell (sidebar, header and `<main>`). */
+export const usesDashboardShell = (pathname: string): boolean => isAdminArea(pathname) || usesTeacherShell(pathname) || usesStudentShell(pathname);
 
 /**
  * The page frame. Public and other role pages get the site header, a `<main>` and the site footer. The dashboards bring

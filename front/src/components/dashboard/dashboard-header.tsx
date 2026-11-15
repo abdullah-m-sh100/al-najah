@@ -32,6 +32,7 @@ export function DashboardHeader({
 }) {
   const pathname = usePathname();
   const title = config.pageTitle(pathname);
+  const hasSearch = config.search !== undefined;
   // Open only on the page where it was opened: any navigation closes it without an effect.
   const [searchOpenOn, setSearchOpenOn] = useState<string | null>(null);
   const searchOpen = searchOpenOn === pathname;
@@ -62,7 +63,7 @@ export function DashboardHeader({
     <header className="sticky top-0 z-30 border-b border-border bg-surface/90 backdrop-blur supports-[backdrop-filter]:bg-surface/80">
       <div className="flex h-(--dashboard-header-h) items-center gap-2 px-3 sm:gap-3 sm:px-5 lg:px-8">
         {/* Right: toggle + title */}
-        <div className="flex min-w-0 items-center gap-1.5 sm:gap-2 md:w-56 lg:w-64 lg:shrink-0">
+        <div className={cn("flex min-w-0 items-center gap-1.5 sm:gap-2", hasSearch && "md:w-56 lg:w-64 lg:shrink-0")}>
           <button
             type="button"
             onClick={onToggleSidebar}
@@ -81,13 +82,20 @@ export function DashboardHeader({
         </div>
 
         {/* Centre: search (inline from md) */}
-        <div className="hidden min-w-0 flex-1 justify-center md:flex">
-          <DashboardSearch config={config} />
-        </div>
-        <div className="flex-1 md:hidden" />
+        {hasSearch ? (
+          <>
+            <div className="hidden min-w-0 flex-1 justify-center md:flex">
+              <DashboardSearch config={config} />
+            </div>
+            <div className="flex-1 md:hidden" />
+          </>
+        ) : (
+          <div className="flex-1" />
+        )}
 
         {/* Left: search button (mobile) + identity */}
-        <div className="flex shrink-0 items-center gap-1 sm:gap-2 md:w-56 md:justify-end lg:w-64">
+        <div className={cn("flex shrink-0 items-center gap-1 sm:gap-2", hasSearch && "md:w-56 md:justify-end lg:w-64")}>
+          {hasSearch && (
           <button
             ref={searchButtonRef}
             type="button"
@@ -99,11 +107,12 @@ export function DashboardHeader({
           >
             {searchOpen ? <X aria-hidden="true" className="size-5" /> : <Search aria-hidden="true" className="size-5" />}
           </button>
+          )}
           <DashboardIdentity roleLabel={config.roleLabel} />
         </div>
       </div>
 
-      {searchOpen && (
+      {hasSearch && searchOpen && (
         <div id="dashboard-search-panel" ref={panelRef} className="animate-pop-in border-t border-border bg-surface px-3 py-3 sm:px-5 md:hidden">
           <DashboardSearch config={config} variant="panel" autoFocus onDone={closeSearchPanel} />
         </div>

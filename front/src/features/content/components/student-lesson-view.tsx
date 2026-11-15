@@ -54,7 +54,7 @@ export function StudentLessonView() {
   }
   if (current.kind === "error") {
     return (
-      <div className="mx-auto w-full max-w-3xl px-4 py-8 sm:px-6">
+      <div className="mx-auto w-full max-w-3xl">
         {current.failure === "not_found" ? (
           <Card className="space-y-3">
             <h1 tabIndex={-1} className="text-xl font-bold text-foreground outline-none">{S.lessonNotFoundTitle}</h1>
@@ -81,7 +81,7 @@ export function StudentLessonView() {
   const videos = lesson.attachments.filter((a) => a.kind === "video_link" && a.video);
   const pdfs = lesson.attachments.filter((a) => a.kind === "pdf" && a.pdf);
   return (
-    <article className="mx-auto w-full max-w-4xl space-y-6 px-4 py-8 sm:px-6">
+    <article className="mx-auto w-full max-w-4xl space-y-6">
       <ButtonLink href={studentGroupContentHref(lesson.group.id)} variant="ghost" size="sm" className="min-h-11 -ms-3">
         <ArrowRight aria-hidden="true" className="size-4" />
         {S.backToGroup}

@@ -37,8 +37,8 @@ export function DashboardSearch({
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
   const S = { ...DASHBOARD_COPY.search, ...config.search };
-  const entries = config.search.entries;
-  const results = useMemo(() => searchIn(entries, query), [entries, query]);
+  const searchEntries = config.search?.entries;
+  const results = useMemo(() => searchIn(searchEntries ?? [], query), [searchEntries, query]);
 
   useEffect(() => {
     if (autoFocus) inputRef.current?.focus();

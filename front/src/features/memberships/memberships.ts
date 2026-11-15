@@ -194,3 +194,17 @@ export function completeSum(values: ReadonlyArray<number | null>, totalGroups: n
   if (values.length !== totalGroups || values.some((v) => v === null)) return null;
   return (values as number[]).reduce((sum, v) => sum + v, 0);
 }
+
+/**
+ * Per-status counts of the student's memberships — only when this response holds ALL of them (one page, every row
+ * present). With several pages a count taken from page 1 would be wrong, so the caller shows no counts at all.
+ */
+export function completeCounts(
+  memberships: readonly Pick<StudentMembership, "status">[],
+  pagination: { total: number; totalPages: number },
+): Record<MembershipStatus, number> | null {
+  if (pagination.totalPages > 1 || memberships.length !== pagination.total) return null;
+  const counts: Record<MembershipStatus, number> = { pending: 0, approved: 0, rejected: 0, removed: 0 };
+  for (const membership of memberships) counts[membership.status] += 1;
+  return counts;
+}

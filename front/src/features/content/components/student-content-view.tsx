@@ -46,7 +46,7 @@ export function StudentContentView() {
   const current = valid ? (loaded?.key === requestKey ? loaded : null) : ({ key: "", kind: "error", failure: "not_found", message: "" } as Loaded);
 
   return (
-    <div className="mx-auto w-full max-w-page space-y-6 px-4 py-8 sm:px-6 lg:px-8">
+    <div className="space-y-6">
       <ButtonLink href="/student" variant="ghost" size="sm" className="min-h-11 -ms-3">
         <ArrowRight aria-hidden="true" className="size-4" />
         {S.back}

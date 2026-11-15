@@ -28,7 +28,8 @@ export interface DashboardConfig {
   nav: readonly DashboardNavItem[];
   isActive: (href: string, pathname: string) => boolean;
   pageTitle: (pathname: string) => string;
-  search: {
+  /** Omitted when a dashboard has nothing worth searching (the student area): no search field is rendered at all. */
+  search?: {
     label: string;
     placeholder: string;
     empty: string;
