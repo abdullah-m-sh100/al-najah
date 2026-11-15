@@ -7,7 +7,7 @@
 //    developer's back/.env is never read and the copy writes its own temporary .local-mail (never back/.local-mail);
 //  - ports 3100 / 4100 must be free; the developer's 3000 / 4000 are never used, and the browser blocks requests to them;
 //  - every run uses a random password; nothing secret is printed or written to the repository.
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { cpSync, existsSync, lstatSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, unlinkSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -166,4 +166,36 @@ export function chromePath() {
     process.exit(2);
   }
   return found;
+}
+
+/**
+ * Builds EVERY index of the backend in the TEST database with the backend's own command (`db:ensure-indexes --scope all
+ * --execute`), which itself refuses any non-"*_test" database without an explicit confirmation. The isolated API copy runs
+ * with NODE_ENV=development, where nothing creates indexes by itself.
+ */
+export function ensureTestIndexes() {
+  assertTestDatabase();
+  const res = spawnSync(process.execPath, [join(BACK, "node_modules", "tsx", "dist", "cli.mjs"), "src/maintenance/ensure-indexes.ts", "--scope", "all", "--execute"], {
+    cwd: BACK,
+    encoding: "utf8",
+    env: { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, DOTENV_CONFIG_PATH: join(BACK, "no-such-env-file"), MONGODB_URI: TEST_URI, NODE_ENV: "development" },
+  });
+  if (res.status !== 0) throw new Error(`could not build the test indexes: ${res.stderr || res.stdout}`);
+}
+
+/** A temporary private-storage folder for the API copy (never back/.local-storage). */
+export function tempStorageDir() {
+  return mkdtempSync(join(tmpdir(), "alnajah-e2e-storage-"));
+}
+
+/** A minimal valid PDF (signature + trailer). */
+export function samplePdf(label = "sample") {
+  return Buffer.from(`%PDF-1.4
+1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj
+2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj
+3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] >> endobj
+% ${label}
+trailer << /Root 1 0 R >>
+%%EOF
+`, "latin1");
 }
