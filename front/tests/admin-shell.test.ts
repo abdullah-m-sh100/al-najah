@@ -7,6 +7,7 @@ import { ADMIN_COPY } from "../src/features/admin/copy.ts";
 import { ADMIN_NAV_ITEMS, ADMIN_SHELL_COPY, SEARCH_DESTINATIONS, SIDEBAR_STORAGE_KEY, adminPageTitle, isNavActive } from "../src/features/admin/shell.ts";
 import { DASHBOARD_COPY, initialsOf, moveActive, normalizeArabic, parseSidebarMode, searchIn } from "../src/lib/dashboard.ts";
 import { PAGE_SIZE, parseListParams, summaryApiPath } from "../src/features/admin/teachers.ts";
+import { parseStudentListParams } from "../src/features/admin/students.ts";
 import { ROUTES, afterLogin, decideAccess, homeFor, requirementFor, type AccessState } from "../src/features/auth/navigation.ts";
 
 const SRC = join(import.meta.dirname, "..", "src");
@@ -20,12 +21,13 @@ const authed = (role: "admin" | "teacher" | "student", status: "approved" | "pen
 });
 
 describe("admin navigation: only real routes, correct active item", () => {
-  it("lists exactly the two existing admin pages", () => {
+  it("lists exactly the existing admin pages (Sprint 4.5 P1 adds the students directory, nothing unbuilt)", () => {
     assert.deepEqual(
       ADMIN_NAV_ITEMS.map((i) => [i.href, i.label]),
       [
         ["/admin", "لوحة التحكم"],
         ["/admin/teachers", "إدارة المعلمين"],
+        ["/admin/students", "الطلاب"],
       ],
     );
     for (const item of ADMIN_NAV_ITEMS) assert.deepEqual(requirementFor(item.href), { kind: "role", role: "admin", status: "approved" });
@@ -42,6 +44,17 @@ describe("admin navigation: only real routes, correct active item", () => {
     assert.equal(isNavActive(teachers, "/admin/teachersX"), false);
     assert.equal(isNavActive(teachers, "/admin"), false);
   });
+
+  it("students are active on the directory and on the details page, and nowhere else", () => {
+    const students = ADMIN_NAV_ITEMS.find((i) => i.id === "students")!;
+    for (const path of ["/admin/students", "/admin/students/", "/admin/students?status=suspended&q=%D8%B3", "/admin/students/details", "/admin/students/details?id=abc"]) {
+      assert.equal(isNavActive(students, path), true, path);
+    }
+    for (const path of ["/admin", "/admin/teachers", "/admin/teachers/details", "/admin/studentsX", "/admin/student"]) {
+      assert.equal(isNavActive(students, path), false, path);
+    }
+    for (const item of ADMIN_NAV_ITEMS.filter((i) => i.id !== "students")) assert.equal(isNavActive(item, "/admin/students/details?id=abc"), false, item.id);
+  });
 });
 
 describe("dynamic page title", () => {
@@ -51,6 +64,10 @@ describe("dynamic page title", () => {
     assert.equal(adminPageTitle("/admin/teachers?status=rejected&page=2"), "إدارة المعلمين");
     assert.equal(adminPageTitle("/admin/teachers/details"), "تفاصيل المعلم");
     assert.equal(adminPageTitle("/admin/teachers/details?id=abc"), "تفاصيل المعلم");
+    assert.equal(adminPageTitle("/admin/students"), "الطلاب");
+    assert.equal(adminPageTitle("/admin/students?q=%D8%B3&page=2"), "الطلاب");
+    assert.equal(adminPageTitle("/admin/students/details"), "تفاصيل الطالب");
+    assert.equal(adminPageTitle("/admin/students/details?id=abc"), "تفاصيل الطالب");
     assert.equal(adminPageTitle("/admin/unknown"), "لوحة الإدارة");
   });
 });
@@ -61,7 +78,11 @@ describe("navigation search", () => {
       const [path, query = ""] = d.href.split("?");
       assert.deepEqual(requirementFor(path!), { kind: "role", role: "admin", status: "approved" }, d.href);
       const status = new URLSearchParams(query).get("status");
-      if (status !== null) assert.equal(parseListParams(new URLSearchParams(query)).filter, status, d.href);
+      if (status !== null) {
+        // Each destination's filter must be one its own list page accepts (the teacher list and the student list differ).
+        const parse = path!.startsWith("/admin/students") ? parseStudentListParams : parseListParams;
+        assert.equal(parse(new URLSearchParams(query)).filter, status, d.href);
+      }
     }
   });
 
@@ -79,6 +100,9 @@ describe("navigation search", () => {
     assert.equal(searchDestinations("لوحة التحكم")[0]?.id, "home");
     assert.equal(searchDestinations("الرئيسيه")[0]?.id, "home");
     assert.ok(searchDestinations("المعلمين").length >= 4);
+    assert.equal(searchDestinations("الطلاب")[0]?.id, "students");
+    assert.equal(searchDestinations("طالب موقوف")[0]?.id, "students-suspended");
+    assert.equal(searchDestinations("الطلاب النشطون")[0]?.id, "students-active");
     assert.equal(normalizeArabic("إدارة المعلمين"), "اداره معلمين");
   });
 
@@ -225,6 +249,11 @@ describe("admin access rules (unchanged)", () => {
     assert.deepEqual(decideAccess(authed("admin", "approved"), "/admin/teachers"), { action: "render" });
     assert.deepEqual(decideAccess(authed("admin", "approved"), "/admin/teachers/details"), { action: "render" });
     assert.deepEqual(decideAccess(authed("admin", "approved"), "/login"), { action: "redirect", to: ROUTES.admin });
+    assert.deepEqual(decideAccess(authed("admin", "approved"), "/admin/students"), { action: "render" });
+    assert.deepEqual(decideAccess(authed("admin", "approved"), "/admin/students/details"), { action: "render" });
+    assert.deepEqual(decideAccess(authed("teacher", "approved"), "/admin/students"), { action: "redirect", to: ROUTES.teacherHome });
+    assert.deepEqual(decideAccess(authed("student", "approved"), "/admin/students/details"), { action: "redirect", to: ROUTES.student });
+    assert.deepEqual(decideAccess({ status: "unauthenticated", user: null }, "/admin/students"), { action: "redirect", to: "/login?next=%2Fadmin%2Fstudents" });
     assert.deepEqual(decideAccess(authed("teacher", "approved"), "/admin"), { action: "redirect", to: ROUTES.teacherHome });
     assert.deepEqual(decideAccess(authed("teacher", "pending_approval"), "/admin"), { action: "redirect", to: ROUTES.teacherPending });
     assert.deepEqual(decideAccess(authed("student", "approved"), "/admin/teachers"), { action: "redirect", to: ROUTES.student });
@@ -234,7 +263,7 @@ describe("admin access rules (unchanged)", () => {
 
   it("a non-approved admin gets no admin area, exactly like the API (which requires an approved admin)", () => {
     const pendingAdmin = authed("admin", "pending_approval");
-    for (const path of ["/admin", "/admin/teachers", "/admin/teachers/details"]) {
+    for (const path of ["/admin", "/admin/teachers", "/admin/teachers/details", "/admin/students", "/admin/students/details"]) {
       assert.deepEqual(decideAccess(pendingAdmin, path), { action: "redirect", to: ROUTES.home }, path);
     }
     assert.equal(homeFor({ role: "admin", status: "pending_approval" }), null);

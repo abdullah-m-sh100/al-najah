@@ -1,6 +1,6 @@
 "use client";
 
-import { LayoutDashboard, Users, type LucideIcon } from "lucide-react";
+import { LayoutDashboard, Users, UsersRound, type LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { DashboardShell } from "@/components/dashboard/dashboard-shell";
@@ -17,7 +17,7 @@ import {
   type AdminNavIcon,
 } from "../../shell";
 
-const ICONS: Record<AdminNavIcon, LucideIcon> = { dashboard: LayoutDashboard, teachers: Users };
+const ICONS: Record<AdminNavIcon, LucideIcon> = { dashboard: LayoutDashboard, teachers: Users, students: UsersRound };
 
 /** The admin dashboard's content for the shared shell: its own pages, titles, search scope and role label. */
 const ADMIN_DASHBOARD: DashboardConfig = {

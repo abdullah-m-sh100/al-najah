@@ -9,6 +9,8 @@
 export const ADMIN_HOME_ROUTE = "/admin";
 export const ADMIN_TEACHERS_ROUTE = "/admin/teachers";
 export const ADMIN_TEACHER_DETAILS_ROUTE = "/admin/teachers/details";
+export const ADMIN_STUDENTS_ROUTE = "/admin/students";
+export const ADMIN_STUDENT_DETAILS_ROUTE = "/admin/students/details";
 
 /** One localStorage key per dashboard: an admin and a teacher on the same browser keep separate choices. */
 export const SIDEBAR_STORAGE_KEY = "alnajah.admin.sidebar";
@@ -22,21 +24,23 @@ export const ADMIN_SHELL_COPY = {
     label: "البحث في صفحات الإدارة",
     placeholder: "ابحث عن صفحة إدارية...",
     empty: "لا توجد صفحة إدارية مطابقة.",
-    emptyHint: "جرّب: المعلمين، المراجعة، المعتمدون، المرفوضة.",
+    emptyHint: "جرّب: المعلمين، الطلاب، المراجعة، المعتمدون، المرفوضة.",
     scopeNote: "يبحث في صفحات لوحة الإدارة فقط.",
   },
   titles: {
     home: "لوحة التحكم",
     teachers: "إدارة المعلمين",
     teacherDetails: "تفاصيل المعلم",
+    students: "الطلاب",
+    studentDetails: "تفاصيل الطالب",
     fallback: "لوحة الإدارة",
   },
 } as const;
 
-export type AdminNavIcon = "dashboard" | "teachers";
+export type AdminNavIcon = "dashboard" | "teachers" | "students";
 
 export interface AdminNavItem {
-  id: "home" | "teachers";
+  id: "home" | "teachers" | "students";
   href: string;
   label: string;
   icon: AdminNavIcon;
@@ -45,6 +49,7 @@ export interface AdminNavItem {
 export const ADMIN_NAV_ITEMS: readonly AdminNavItem[] = [
   { id: "home", href: ADMIN_HOME_ROUTE, label: ADMIN_SHELL_COPY.titles.home, icon: "dashboard" },
   { id: "teachers", href: ADMIN_TEACHERS_ROUTE, label: ADMIN_SHELL_COPY.titles.teachers, icon: "teachers" },
+  { id: "students", href: ADMIN_STUDENTS_ROUTE, label: ADMIN_SHELL_COPY.titles.students, icon: "students" },
 ];
 
 const pathOnly = (raw: string): string => {
@@ -62,6 +67,8 @@ export function isNavActive(item: Pick<AdminNavItem, "href">, pathname: string):
 /** The header title of an admin path. The most specific route wins; an unknown admin path gets a neutral title. */
 export function adminPageTitle(pathname: string): string {
   const path = pathOnly(pathname);
+  if (within(path, ADMIN_STUDENT_DETAILS_ROUTE)) return ADMIN_SHELL_COPY.titles.studentDetails;
+  if (within(path, ADMIN_STUDENTS_ROUTE)) return ADMIN_SHELL_COPY.titles.students;
   if (within(path, ADMIN_TEACHER_DETAILS_ROUTE)) return ADMIN_SHELL_COPY.titles.teacherDetails;
   if (within(path, ADMIN_TEACHERS_ROUTE)) return ADMIN_SHELL_COPY.titles.teachers;
   if (path === ADMIN_HOME_ROUTE) return ADMIN_SHELL_COPY.titles.home;
@@ -118,5 +125,29 @@ export const SEARCH_DESTINATIONS: readonly SearchDestination[] = [
     description: "إدارة المعلمين · كل الحالات",
     icon: "teachers",
     keywords: ["الكل", "كل المعلمين", "قائمة", "المعلمين"],
+  },
+  {
+    id: "students",
+    href: ADMIN_STUDENTS_ROUTE,
+    title: "الطلاب",
+    description: "دليل الطلاب · بحث بالاسم أو البريد وتفاصيل كل طالب",
+    icon: "students",
+    keywords: ["طالب", "تلميذ", "دليل الطلاب", "حسابات الطلاب", "عضويات", "بحث عن طالب"],
+  },
+  {
+    id: "students-active",
+    href: `${ADMIN_STUDENTS_ROUTE}?status=approved`,
+    title: "الطلاب النشطون",
+    description: "دليل الطلاب · الحسابات النشطة",
+    icon: "students",
+    keywords: ["طالب", "نشط", "الطلاب"],
+  },
+  {
+    id: "students-suspended",
+    href: `${ADMIN_STUDENTS_ROUTE}?status=suspended`,
+    title: "الطلاب الموقوفون",
+    description: "دليل الطلاب · الحسابات الموقوفة",
+    icon: "students",
+    keywords: ["طالب", "موقوف", "إيقاف", "الطلاب"],
   },
 ];
