@@ -2,10 +2,10 @@
 
 | | |
 | --- | --- |
-| **Version** | 1.0 (2026-11-14) — **IMPLEMENTED AND MANUALLY VERIFIED (owner-attested), PENDING FINAL OWNER CLOSURE APPROVAL** — not production-ready |
+| **Version** | 1.0 (2026-11-14) — implemented and manually verified (owner-attested, 2026-11-14) · **Sprint 4 CLOSED FOR LOCAL DEVELOPMENT — NOT PRODUCTION READY (2026-11-17)** — local closure only; the contract's requirements, access rules and meaning are unchanged |
 | **Builds on** | Sprint 1 Auth v0.4, Sprint 2 Teacher Approval v1.0, Sprint 3 Groups & Membership v0.2 (closed for adult-only local development; **not edited**) |
 | **Status of the provisional values** | The numbers of §5 and the storage choices of §8 are the **local-development defaults of the Sprint 4 execution directive**, not production approvals |
-| **Evidence** | `docs/sprint4-implementation-status.md` |
+| **Evidence** | `docs/sprint4-implementation-status.md` (closure decision, accepted exceptions E1–E3 and the 2026-11-17 evidence: §14) |
 | **Owner decisions** | OD-S4-01 … OD-S4-04 **approved by the owner on 2026-11-14** (S4-LOCAL-ENABLEMENT) — see below |
 
 Decisions are numbered **C-D-nn**.
@@ -91,7 +91,7 @@ Single-document updates are atomic, so concurrent creations can never exceed a q
 | `lessonAttachments` | `pdf.storageKey_1` **unique**, partial `{ "pdf.storageKey": { $type: "string" } }` | one record per stored file |
 | `lessonAttachments` | `lessonId_1_pdf.sha256_1` **unique**, partial `{ status: "ready", kind: "pdf" }` | the same PDF cannot be attached twice to one lesson |
 
-The proposed `teacherId_1_groupId_1` was **not** created: no query uses it. Built automatically in `alnajah_test` only. **Runtime guard:** lesson creation, video attachments and uploads answer `503 SERVICE_UNAVAILABLE` until the required indexes exist; reads keep working. **`alnajah_dev`: not created** — needs a new, separate owner authorization (`docs/sprint4-implementation-status.md` §7).
+The proposed `teacherId_1_groupId_1` was **not** created: no query uses it. Built automatically in `alnajah_test` only. **Runtime guard:** lesson creation, video attachments and uploads answer `503 SERVICE_UNAVAILABLE` until the required indexes exist; reads keep working. **`alnajah_dev`:** the four indexes were created on 2026-11-14 with a separate owner authorization (`docs/sprint4-implementation-status.md` §7) and were confirmed present (4 present, 0 conflicting) by a read-only preview on 2026-11-17. _(Before 2026-11-14 this line read: not created — needs a new, separate owner authorization.)_
 
 ## 7. Video links (C-D-06)
 
@@ -146,3 +146,4 @@ Teacher (reached from the group details page — no new sidebar entry; «مجم�
 - Rate limits and the upload concurrency limit are per process, in memory (OD-05).
 - Local disk storage does not scale across servers and needs backups — production would need an approved object store behind the same `ContentStorage` interface.
 - No transaction spans MongoDB and the filesystem; the ordered protocol plus `content:cleanup` repair is the guarantee (§8, §10).
+- **Local closure only (2026-11-17).** These limitations and the production blockers of `docs/sprint4-implementation-status.md` §12 and §14 (including: no production mail provider, admin MFA pending, minor registration disabled, guardian consent / age verification / legal review outstanding, `content:cleanup` not scheduled) **remain open**; the local closure does not resolve them.

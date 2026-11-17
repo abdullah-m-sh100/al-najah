@@ -2,7 +2,9 @@
 
 _Contract: `contracts/sprint4-content-contract.md` v1.0 · branch `development` · Sprint 3 closed for adult-only local development (`da813f7`, not modified)._
 
-**Status: IMPLEMENTED AND MANUALLY VERIFIED, PENDING FINAL OWNER CLOSURE APPROVAL.** Not production-ready. Not closed. **Committed locally** on `development` in the owner-approved sequence of §9 (the Sprint 4 commits first, UI-04 last); the formal closure commit has NOT been created and needs the owner's separate authorisation (§13).
+**Status: CLOSED FOR LOCAL DEVELOPMENT — NOT PRODUCTION READY (2026-11-17).** Closed by the owner's explicit **G-CLOSE** authorisation of 2026-11-17 (task `S4-LOCAL-CLOSURE-EXECUTION`), with the three accepted exceptions E1–E3 of §14, recorded by the commit `docs(sprint4): close local educational content sprint`. **Local closure only:** nothing here approves production, deployment, P2 or Sprint 5, and the production blockers of §12 and §14 stay open. Sprint 4.5 P1 keeps its own, separate status (`ACCEPTED FOR LOCAL DEVELOPMENT`, `sprint4.5/P1-LOCAL-ACCEPTANCE.md`) and is not affected. **Committed locally** on `development` in the owner-approved sequence of §9 (the Sprint 4 commits first, UI-04 last).
+
+_History: until 2026-11-17 the status was `IMPLEMENTED AND MANUALLY VERIFIED, PENDING FINAL OWNER CLOSURE APPROVAL` (not closed); the sections dated 2026-11-14 below are kept as the record of that date._
 
 ## 1. What exists
 
@@ -33,6 +35,8 @@ No new dependency. Sprint 1–3 contracts and the 200-seat capacity algorithm un
 
 ## 3. Backend tests (`alnajah_test`, temporary storage folders)
 
+_Results recorded on **2026-11-14** (historical). The current results of 2026-11-17 (backend 1583/1583) are in §14._
+
 | Suite | Result |
 | --- | --- |
 | Full backend `npm test` | **1457/1457** (45 files; baseline 1410, +47 — includes the 3 acceptance-preflight regression tests) |
@@ -44,9 +48,13 @@ No new dependency. Sprint 1–3 contracts and the 200-seat capacity algorithm un
 
 ## 4. Frontend
 
+_Results recorded on **2026-11-14** (historical). The current results of 2026-11-17 (frontend 284/284) are in §14._
+
 `npm test` **218/218** (baseline 208, +10 content); typecheck and lint clean; production build: the 5 new static routes. Two findings fixed: Latin "PDF" in two new error texts (the existing Arabic-only rule refused them; now «بي دي إف»); the URL placeholder is the only exempted LTR example.
 
 ## 5. Isolated end-to-end (temporary API copy, temporary storage and outbox, `*_test`, :3100/:4100, :3000/:4000 blocked)
+
+_Results recorded on **2026-11-14** (historical). The runs of 2026-11-17 are in §14._
 
 | Suite | Result |
 | --- | --- |
@@ -66,7 +74,7 @@ No new dependency. Sprint 1–3 contracts and the 200-seat capacity algorithm un
 1. **Development indexes — DONE (owner-authorised 2026-11-14, S4-LOCAL-ENABLEMENT).** Read-only preflight repeated (alnajah_dev; 4 missing, 0 conflicts; definitions identical to the reviewed ones), then `npm run db:ensure-indexes -- --scope content --execute --confirm-database alnajah_dev` created exactly: `lessons.groupId_1_status_1_position_1__id_1`; `lessonAttachments.lessonId_1_status_1_position_1`; `lessonAttachments.pdf.storageKey_1` (unique, partial `pdf.storageKey: {$type: "string"}`); `lessonAttachments.lessonId_1_pdf.sha256_1` (unique, partial `status: "ready"`, `kind: "pdf"`). Verified after: 4 present, 0 conflicting; both collections empty; the 7 existing collections (documents, index specs, options) byte-identical by hash. No lesson, no PDF, no cleanup run.
 2. **Decisions — APPROVED** (§2).
 3. **Manual acceptance — PASSED (owner-attested, §11).**
-4. **Done:** Git commits authorised by the owner and created locally (§9). **Pending:** the explicit final closure approval (a separate authorisation; no closure commit exists).
+4. **Done:** Git commits authorised by the owner and created locally (§9). **Done (2026-11-17):** the explicit final closure approval (**G-CLOSE**) and its separate **G-COMMIT** for the single documentation commit (§9 row C, §14). _Until 2026-11-17 this item read: pending, no closure commit exists._
 
 ## 8. How to try it locally
 
@@ -84,7 +92,9 @@ Six local commits on `development`, in this order. Sprint 4 shares only **three*
 | 4 | `test(content): add isolated content e2e suites` | B |
 | 5 | `docs(sprint4): document educational content implementation` | B |
 | 6 | `feat(ui): redesign student dashboard` (UI-REDESIGN-04, final polish included; needs commit 3 for the content link) | A2 |
-| — | `docs(sprint4): close local educational content sprint` | **C — NOT authorised, NOT created** |
+| 7 | `docs(sprint4): close local educational content sprint` | **C — authorised on 2026-11-17 (G-CLOSE + a separate G-COMMIT) and created as the commit that contains this line** _(until 2026-11-17: not authorised, not created)_ |
+
+_Commits made after this sequence do not belong to Sprint 4: the Sprint 4.5 P0/P1 work (documentation, the admin student directory, test-stability fixes and the P1 local-acceptance record) was committed separately on 2026-11-17._
 
 ## 10. Acceptance preflight — legacy E2E reconciliation (2026-11-14)
 
@@ -126,6 +136,37 @@ Backend: typecheck clean; `npm test` **1457/1457** (45 files); build OK. Fronten
 | Unresolved critical defects | none known |
 | Implementation docs accurate | yes |
 | Sprint 4 implementation committed | yes — local commits 2–5 of §9, owner-authorised (hashes: `git log`) |
-| Explicit owner closure approval | **no** |
+| Explicit owner closure approval | **yes — 2026-11-17 (G-CLOSE), with the exceptions E1–E3 of §14** _(2026-11-14: no)_ |
 
-Sprint 4 is therefore **not closed**. Target status after both approvals: **CLOSED FOR LOCAL DEVELOPMENT — NOT PRODUCTION READY**.
+Sprint 4 is therefore **CLOSED FOR LOCAL DEVELOPMENT — NOT PRODUCTION READY** as of 2026-11-17 (§14). _The state on 2026-11-14 was: not closed, closure approval pending._
+
+## 14. Local closure — decision, current evidence and accepted exceptions (2026-11-17)
+
+**Decision.** The owner authorised **G-CLOSE** on 2026-11-17 (task `S4-LOCAL-CLOSURE-EXECUTION`, after the read-only audit `S4-FINAL-CLOSURE-READINESS-AUDIT`, recommendation B — ready with explicit owner exceptions) and, separately, **G-COMMIT** for one documentation commit, `docs(sprint4): close local educational content sprint`. Status: **CLOSED FOR LOCAL DEVELOPMENT — NOT PRODUCTION READY**. This is a **local-development closure only**: it does not approve production, deployment, push or merge, Student deletion, P2 or Sprint 5, and it does not change any requirement, access rule or contract meaning. The functional behaviour recorded in `contracts/sprint4-content-contract.md` is unchanged.
+
+**Accepted exceptions (owner, 2026-11-17).**
+
+| Id | Exception | Owner decision and its limits |
+| --- | --- | --- |
+| **E1** | Steps 7–8 of the owner manual acceptance (duplicate PDF rejected; PDF deleted, then the same file uploaded again) | Accepted **on the current evidence**, without re-running the steps by hand and without any additional write to `alnajah_dev`. Evidence limits, stated without claiming records that are not available: a server-side duplicate rejection leaves a `failed` attachment record and **there is none** (0 `failed` PDF records on 2026-11-17), so **step 7 has no trace in the data**; the data now holds one `ready` PDF and one `deleted` PDF, a pattern compatible with step 8 but **not attributed to a manual test**. The behaviour is covered by the automated tests (`content-pdf.test.ts`: duplicate policy, concurrent identical uploads), which were not re-tested manually by the engineering agent |
+| **E2** | Limits of the manual acceptance | Accepted for **local use only**: one owner, one machine, Chrome only; no load testing, no other browsers or devices, no malware testing, no provider-privacy testing. These were **not completed** |
+| **E3** | Production blockers | Accepted as **still open**, listed below and in §12; they are explicitly **not** resolved by this closure |
+
+**Production blockers that remain (unchanged, not resolved):** local PDF storage is not production storage; PDF validation is structural only (no malware scan); anyone allowed to view a PDF can keep a copy; video privacy depends on the provider; rate limits are in memory (not distributed); no production mail provider; admin MFA pending; minor registration disabled; guardian consent, age verification and legal review outstanding; `content:cleanup` not scheduled.
+
+**Current automated evidence (2026-11-17).** Recorded as results of 2026-11-17; the 2026-11-14 results in §3–§5 and §12 are historical and are not replaced.
+
+| Check | Result (2026-11-17) | Exit code |
+| --- | --- | --- |
+| Backend typecheck / build | clean | 0 / 0 |
+| Backend `vitest` — full suite (includes `content.test.ts`, `content-pdf.test.ts`, `content-cli.test.ts`) | 48 files, **1583/1583** | 0 |
+| Frontend typecheck / lint / build | clean (26 static routes) | 0 / 0 / 0 |
+| Frontend `node --test` | **284/284** (includes `content.test.ts`) | 0 |
+| `e2e/content.http.mjs` · `e2e/content.browser.mjs` | **33/33** · **55/55** | 0 · 0 |
+| Regression suites run in the same pass | student-membership.http **45/45** · student-membership.browser **58/58** · teacher **100/100** · admin **102/102** · student **66/66** · landing **54/54** · admin-students **111/111** | 0 each |
+
+These figures replace the 2026-11-14 ones (backend 1457, frontend 218) as the **current** numbers; the difference comes from the Sprint 4.5 P1 test additions, not from a change to Sprint 4 behaviour. The Chromium/HTTP suites were last run on 2026-11-17 on the tree of the commit `428acb6`; everything committed after it (`33bf45f`, `08d1979`) is documentation only. Isolation unchanged: every automated write went to `alnajah_test`, temporary storage and temporary API copies.
+
+**Read-only checks of `alnajah_dev` (2026-11-17, counts only; nothing written).** The four content indexes: 4 present, 0 conflicting. Content: lessons 3 (2 published, 1 deleted); attachments 5 (PDF: 1 ready, 1 deleted; video links: 2 ready, 1 deleted); 2 PDF files on disk, 0 temporary files, 0 files without a record, 0 ready PDFs without a file; no lesson/group or attachment/lesson owner mismatch; no quota over its bound; no duplicate active PDF; 0 `failed` PDF records; 2 approved memberships; 0 groups with a `workspaceId`. These counts **differ from the 2026-11-14 snapshot in §11** (then: 2 lessons, 3 attachments) and are the 2026-11-17 reality; no change was made to the database by this closure.
+
+**Cross-sprint consistency.** Since the Sprint 4 closure-gate baseline `f350f54`, no Sprint 4 content code, no Sprint 3 groups/memberships code and no teacher/student screens changed (`git diff` empty for those paths). Workspaces are not activated (no `WORKSPACES_ENABLED`, no group with a `workspaceId`). The Sprint 4.5 P0 documents record Sprint 4 as it stood at `f350f54` (not closed) and, being frozen, are not edited by this closure; the current status is this document.
