@@ -13,6 +13,7 @@ import { noStore, originGuard, requireJsonContentType } from "./middlewares/secu
 import type { AdminRateLimiters, StudentRateLimiters, TeacherGroupRateLimiters } from "./middlewares/rate-limit.js";
 import type { MembershipsService } from "./modules/memberships/memberships.service.js";
 import type { TeacherApprovalService } from "./modules/admin/teacher-approval.service.js";
+import type { AdminStudentsService } from "./modules/admin/admin-students.service.js";
 import type { TeacherGroupsService } from "./modules/groups/teacher-groups.service.js";
 import type { AuthServices } from "./modules/auth/auth.routes.js";
 import { createApiV1Router } from "./modules/index.js";
@@ -24,6 +25,8 @@ export interface AppOptions {
   adminTeachers?: TeacherApprovalService;
   /** Replaces the per-admin rate limiters (tests: a clock). Defaults to fresh in-memory limiters per app. */
   adminRateLimiters?: AdminRateLimiters;
+  /** Replaces the admin student directory service (tests: a readiness guard stand-in). */
+  adminStudents?: AdminStudentsService;
   /** Replaces the teacher groups service (tests: an injected code generator). */
   teacherGroups?: TeacherGroupsService;
   /** Replaces the per-teacher rate limiters (tests: a clock). */
@@ -106,7 +109,7 @@ export function createApp(options: AppOptions = {}): Express {
       codeLimits: groupCode,
       ...(options.memberships ? { memberships: options.memberships } : {}),
       ...(options.studentRateLimiters ? { limits: options.studentRateLimiters } : {}),
-    }, content));
+    }, content, options.adminStudents));
 
   app.use(notFoundHandler);
   app.use(errorHandler);

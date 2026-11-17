@@ -340,6 +340,8 @@ describe("AC-CSRF-09: GET allow-list", () => {
   // GET /teacher/groups/:id/memberships and the student's own GET /student/memberships — all read-only.
   // Sprint 4 content contract §9, decision C-D-01 (another documented S-3 extension): read-only content routes, each
   // registered on BOTH the teacher (owner-scoped) and the student (approved-membership) router — hence twice.
+  // Sprint 4.5 P1 (contract 04 section T, an AC-CSRF-09 update): the admin student directory - three read-only GET routes,
+  // GET /admin/students, /admin/students/:id and /admin/students/:id/memberships (admin session required, no write).
   const ALLOWED_GET_ROUTES = [
     "2:/",
     "2:/attachments/:id/file",
@@ -354,6 +356,9 @@ describe("AC-CSRF-09: GET allow-list", () => {
     "2:/me",
     "2:/memberships",
     "2:/student/registration-status",
+    "2:/students",
+    "2:/students/:id",
+    "2:/students/:id/memberships",
     "2:/teachers",
     "2:/teachers/:id",
   ];

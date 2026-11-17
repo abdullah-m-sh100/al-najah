@@ -12,6 +12,7 @@ import {
   type UserRole,
 } from "../auth.constants.js";
 import { toSchemaIndexArgs, USER_INDEXES } from "../auth-indexes.js";
+import { USER_DIRECTORY_INDEXES } from "../user-directory-indexes.js";
 import { baseSchemaOptions, stripSensitive } from "./model-options.js";
 
 /**
@@ -40,6 +41,13 @@ export interface UserRecord {
     windowStartedAt: Date | null;
   };
   lastLoginAt: Date | null;
+  /**
+   * Sprint 4.5 P1 (contract 03 section 7): the normalised words of a STUDENT's name, for the admin prefix search. Absent on
+   * teachers and admins and on students not yet backfilled. Private: `select: false`, never returned by any mapper.
+   */
+  searchTokens?: string[];
+  /** The normalisation version `searchTokens` was written with (absent = not indexed yet). */
+  searchTokensVersion?: number;
   schemaVersion: number;
   createdAt: Date;
   updatedAt: Date;
@@ -91,6 +99,16 @@ const userSchema = new Schema<UserRecord>(
       windowStartedAt: { type: Date, default: null },
     },
     lastLoginAt: { type: Date, default: null },
+    searchTokens: {
+      type: [String],
+      select: false,
+      default: undefined,
+      validate: {
+        validator: (value: string[] | undefined) => value === undefined || (value.length <= 8 && value.every((word) => word.length > 0 && Array.from(word).length <= 50)),
+        message: "searchTokens holds at most 8 words of at most 50 characters",
+      },
+    },
+    searchTokensVersion: { type: Number, default: undefined, min: 1 },
     // The Sprint 1 marker (§6.5): every update, sweep and delete is restricted to documents that carry it.
     schemaVersion: { type: Number, required: true, default: SCHEMA_VERSION, immutable: true, min: 1 },
   },
@@ -101,7 +119,9 @@ const userSchema = new Schema<UserRecord>(
   },
 );
 
-for (const spec of USER_INDEXES) userSchema.index(...toSchemaIndexArgs(spec));
+// The directory indexes (Sprint 4.5 P1) are built by Mongoose only under NODE_ENV=test; elsewhere by the owner-approved
+// `db:ensure-indexes --scope directory`. They are NOT part of the Sprint 1/2 `auth` scope.
+for (const spec of [...USER_INDEXES, ...USER_DIRECTORY_INDEXES]) userSchema.index(...toSchemaIndexArgs(spec));
 
 export type UserDocument = HydratedDocument<UserRecord>;
 

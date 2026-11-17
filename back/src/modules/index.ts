@@ -2,6 +2,7 @@ import { Router } from "express";
 
 import type { AdminRateLimiters, GroupCodeLimiters, StudentRateLimiters, TeacherGroupRateLimiters } from "../middlewares/rate-limit.js";
 import { createAdminRouter } from "./admin/admin.routes.js";
+import type { AdminStudentsService } from "./admin/admin-students.service.js";
 import { createTeacherApprovalService, type TeacherApprovalService } from "./admin/teacher-approval.service.js";
 import { createAuthRouter, createAuthServices, type AuthRouterOptions, type AuthServices } from "./auth/auth.routes.js";
 import { createTeacherRouter } from "./groups/teacher-groups.routes.js";
@@ -28,6 +29,7 @@ export function createApiV1Router(
   teacher: { groups?: TeacherGroupsService; limits?: TeacherGroupRateLimiters } = {},
   student: { memberships?: MembershipsService; limits?: StudentRateLimiters; codeLimits?: GroupCodeLimiters } = {},
   content: ContentModule = createContentModule(),
+  adminStudents?: AdminStudentsService,
 ): Router {
   // ONE memberships service for both sides, so a teacher decision and a student action share the same rules.
   const memberships =
@@ -38,7 +40,7 @@ export function createApiV1Router(
   const router = Router();
   router.use("/health", healthRouter);
   router.use("/auth", createAuthRouter(auth, authOptions));
-  router.use("/admin", createAdminRouter(auth.auth, teachers, adminLimits));
+  router.use("/admin", createAdminRouter(auth.auth, teachers, adminLimits, adminStudents));
   // Sprint 4: content routes are added to the same routers, so they inherit the auth chain and the read budgets.
   const teacherRouter = createTeacherRouter(auth.auth, teacher.groups ?? createTeacherGroupsService(), teacher.limits, memberships);
   registerTeacherContentRoutes(teacherRouter, content.teacher, content.uploads, content.storage, content.limits);

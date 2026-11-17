@@ -4,6 +4,8 @@ import { createAdminRateLimiters, type AdminRateLimiters } from "../../middlewar
 import { sendSuccess } from "../../utils/api-response.js";
 import { parseBody } from "../../utils/validation.js";
 import type { AuthMiddleware } from "../auth/auth.middleware.js";
+import { createAdminStudentsService, type AdminStudentsService } from "./admin-students.service.js";
+import { listStudentsQuerySchema, studentIdParamsSchema, studentMembershipsQuerySchema } from "./admin-students.schemas.js";
 import {
   approveTeacherSchema,
   listTeachersQuerySchema,
@@ -19,11 +21,15 @@ import type { TeacherApprovalService } from "./teacher-approval.service.js";
  * router, so a route added later cannot forget it. A session alone is not enough; the role and status are read from
  * the database on every request (Sprint 1 S-6), never from the client. State changes are POST only: there is no GET
  * that changes anything, and a GET on an action path is `404 NOT_FOUND`.
+ *
+ * Sprint 4.5 P1 adds the READ-ONLY student directory (`GET /students`, `/students/:id`, `/students/:id/memberships`): three
+ * GET routes, no student mutation exists in this router.
  */
 export function createAdminRouter(
   auth: AuthMiddleware,
   teachers: TeacherApprovalService,
   limits: AdminRateLimiters = createAdminRateLimiters(),
+  students: AdminStudentsService = createAdminStudentsService(),
 ): Router {
   const router = Router();
   router.use(auth.requireAuth, auth.requireRole("admin"), auth.requireApproved);
@@ -39,6 +45,23 @@ export function createAdminRouter(
   router.get("/teachers/:id", async (req, res) => {
     const { id } = parseBody(teacherIdParamsSchema, { id: req.params.id });
     sendSuccess(res, { teacher: await teachers.get(id) });
+  });
+
+  // ---- Sprint 4.5 P1: the student directory (read only) ----
+  router.get("/students", async (req, res) => {
+    const query = parseBody(listStudentsQuerySchema, { ...req.query });
+    sendSuccess(res, await students.list(query));
+  });
+
+  router.get("/students/:id", async (req, res) => {
+    const { id } = parseBody(studentIdParamsSchema, { id: req.params.id });
+    sendSuccess(res, await students.get(id));
+  });
+
+  router.get("/students/:id/memberships", async (req, res) => {
+    const { id } = parseBody(studentIdParamsSchema, { id: req.params.id });
+    const query = parseBody(studentMembershipsQuerySchema, { ...req.query });
+    sendSuccess(res, await students.memberships(id, query));
   });
 
   router.post("/teachers/:id/approve", async (req, res) => {

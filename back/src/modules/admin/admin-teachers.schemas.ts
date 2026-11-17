@@ -14,7 +14,7 @@ import { LIMITS } from "../auth/auth.constants.js";
 
 type Ctx = z.core.$RefinementCtx;
 
-function fail(ctx: Ctx, code: FieldIssueCode, path: Array<string | number> = []): void {
+export function fail(ctx: Ctx, code: FieldIssueCode, path: Array<string | number> = []): void {
   ctx.addIssue({ code: "custom", message: fieldIssueMessage(code), params: { code }, path });
 }
 
@@ -28,7 +28,7 @@ export type TeacherListStatus = (typeof TEACHER_LIST_STATUSES)[number];
 export const TEACHER_LIST_LIMITS = { defaultPageSize: 20, maxPageSize: 50, maxPage: 1000 } as const;
 
 /** A positive integer sent as a query string ("1", "20"). Anything else — "01", "1.5", "-1", " 2" — is refused. */
-const positiveInt = (max: number, fallback: number) =>
+export const positiveInt = (max: number, fallback: number) =>
   z
     .string()
     .optional()

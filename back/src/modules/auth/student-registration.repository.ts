@@ -3,6 +3,7 @@ import type { Types } from "mongoose";
 import { findJoinableGroup, type JoinableGroup } from "../groups/group-lookup.js";
 import { requestMembership, type MembershipLean } from "../memberships/membership-requests.js";
 import { createStudentIndexGuard } from "../memberships/student-index-guard.js";
+import { normalizeSearchText, SEARCH_TOKENS_VERSION } from "../admin/student-search.js";
 import { SCHEMA_VERSION } from "./auth.constants.js";
 import { StudentProfile } from "./models/student-profile.model.js";
 import { User } from "./models/user.model.js";
@@ -76,6 +77,9 @@ export function createMongoStudentRegistrationStore(guard: () => Promise<void> =
         // G-D-05: the ACCOUNT is usable once the mailbox is proven; group access is decided per membership.
         status: "approved",
         emailVerifiedAt: user.createdAt,
+        // Sprint 4.5 P1: the admin directory searches students by the words of their name, written once at creation.
+        searchTokens: normalizeSearchText(user.fullName),
+        searchTokensVersion: SEARCH_TOKENS_VERSION,
         schemaVersion: SCHEMA_VERSION,
         createdAt: user.createdAt,
       });

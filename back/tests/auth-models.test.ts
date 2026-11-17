@@ -3,6 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { AUTH_INDEXES, SESSION_INDEXES, TEACHER_PROFILE_INDEXES, USER_INDEXES } from "../src/modules/auth/auth-indexes.js";
 import { COLLECTIONS, GRADE_LEVELS, SCHEMA_VERSION } from "../src/modules/auth/auth.constants.js";
+import { USER_DIRECTORY_INDEXES } from "../src/modules/auth/user-directory-indexes.js";
 import { PendingRegistration, Session, TeacherProfile, User } from "../src/modules/auth/models/index.js";
 import { describeIndexMismatch } from "../src/maintenance/index-management.js";
 import { REQUIRED_USER_INDEXES } from "../src/maintenance/users-schema-spec.js";
@@ -29,7 +30,8 @@ describe("T-5: static design", () => {
   it("the schemas declare exactly the indexes of §6.1-§6.3", () => {
     const declared = (model: typeof User | typeof Session | typeof TeacherProfile) =>
       model.schema.indexes().map(([fields, options]) => ({ fields, name: options.name, unique: Boolean(options.unique), ttl: options.expireAfterSeconds }));
-    expect(declared(User)).toEqual(USER_INDEXES.map((i) => ({ fields: i.key, name: i.name, unique: Boolean(i.unique), ttl: undefined })));
+    // The Sprint 1 indexes, then the three Sprint 4.5 P1 directory indexes (a separate, owner-approved `--scope directory`).
+    expect(declared(User)).toEqual([...USER_INDEXES, ...USER_DIRECTORY_INDEXES].map((i) => ({ fields: i.key, name: i.name, unique: Boolean(i.unique), ttl: undefined })));
     expect(declared(TeacherProfile)).toEqual(TEACHER_PROFILE_INDEXES.map((i) => ({ fields: i.key, name: i.name, unique: true, ttl: undefined })));
     expect(declared(Session)).toEqual(SESSION_INDEXES.map((i) => ({ fields: i.key, name: i.name, unique: Boolean(i.unique), ttl: i.expireAfterSeconds })));
     expect(SESSION_INDEXES.find((i) => i.name === "expiresAt_1")?.expireAfterSeconds).toBe(86_400);
@@ -82,7 +84,9 @@ describe.skipIf(!reachable)("T-5 on alnajah_test", () => {
         expect(found, `${collection}.${spec.name}`).toBeDefined();
         expect(describeIndexMismatch(found as never, spec), `${collection}.${spec.name}`).toBeNull();
       }
-      expect(existing.map((i) => i.name).sort()).toEqual(["_id_", ...indexes.map((i) => i.name)].sort());
+      // Under NODE_ENV=test Mongoose also builds the Sprint 4.5 P1 directory indexes of `users` (not part of the auth scope).
+      const extra = collection === COLLECTIONS.users ? USER_DIRECTORY_INDEXES.map((i) => i.name) : [];
+      expect(existing.map((i) => i.name).sort()).toEqual(["_id_", ...indexes.map((i) => i.name), ...extra].sort());
     }
   });
 

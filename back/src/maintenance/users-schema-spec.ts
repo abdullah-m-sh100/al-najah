@@ -28,6 +28,9 @@ export const EXPECTED_USER_FIELDS: Readonly<Record<string, readonly string[]>> =
   emailVerification: ["object"],
   lastLoginAt: ["date", "null"],
   schemaVersion: ["int", "long", "double"],
+  // Sprint 4.5 P1 (contract 03 section 7): the normalised name words of STUDENTS only, and the algorithm version.
+  searchTokens: ["array"],
+  searchTokensVersion: ["int", "long", "double"],
   createdAt: ["date"],
   updatedAt: ["date"],
   __v: ["int"],

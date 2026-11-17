@@ -36,6 +36,8 @@ const NEVER_SERIALISED = [
   "statusChangedAt",
   "statusReason",
   "schemaVersion",
+  "searchTokens",
+  "searchTokensVersion",
   "tokenHash",
   "ip",
   "userAgent",
