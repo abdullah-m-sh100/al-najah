@@ -187,7 +187,7 @@ try {
   await js(`document.querySelector(${JSON.stringify(comboSel)}).focus()`);
   await sleep(200);
   const all = await js(`document.querySelectorAll('header [role=listbox] [role=option]').length`);
-  check("focusing search lists every admin destination (5)", all === 5, all);
+  check("focusing search lists every admin destination (8: home, 4 teacher views, 3 student views)", all === 8, all);
   check("search placeholder is scoped: «ابحث عن صفحة إدارية...»", (await js(`document.querySelector(${JSON.stringify(comboSel)}).placeholder`)) === "ابحث عن صفحة إدارية...");
   await typeText("مرفوض");
   const filtered = await js(`[...document.querySelectorAll('header [role=listbox] [role=option]')].map((o) => o.textContent)`);
@@ -224,7 +224,7 @@ try {
   await sleep(450);
   const collapsed = await js(`(() => { const s = document.getElementById('dashboard-sidebar').getBoundingClientRect(); const t = document.querySelector(${JSON.stringify(toggleSel)}); return { mode: document.querySelector('.dashboard-shell').dataset.sidebar, width: Math.round(s.width), main: Math.round(document.getElementById('dashboard-main').getBoundingClientRect().width), label: t.getAttribute('aria-label'), expanded: t.getAttribute('aria-expanded'), names: [...document.querySelectorAll('#dashboard-sidebar nav a, #dashboard-sidebar button')].map((a) => a.textContent.trim()) }; })()`);
   check("collapsed: ≈76px rail, content gains the space, toggle says «إظهار القائمة الجانبية»", collapsed.mode === "collapsed" && collapsed.width >= 68 && collapsed.width <= 80 && collapsed.main - before >= 150 && collapsed.label === "إظهار القائمة الجانبية" && collapsed.expanded === "false", { before, ...collapsed });
-  check("collapsed icons keep accessible names (incl. logout)", collapsed.names.join("|") === "لوحة التحكم|إدارة المعلمين|تسجيل الخروج", collapsed.names);
+  check("collapsed icons keep accessible names (incl. logout)", collapsed.names.join("|") === "لوحة التحكم|إدارة المعلمين|الطلاب|تسجيل الخروج", collapsed.names);
   const labelHidden = await js(`(() => { const span = [...document.querySelectorAll('#dashboard-sidebar nav a span')].find((s) => s.textContent === 'إدارة المعلمين'); const r = span.getBoundingClientRect(); return r.width <= 1; })()`);
   check("collapsed labels are visually hidden", labelHidden);
   const tip = await js(`(() => { const li = [...document.querySelectorAll('#dashboard-sidebar nav li')][1]; li.querySelector('a').focus(); const t = li.querySelector('span[aria-hidden=true].absolute.pointer-events-none') || [...li.children].find((c) => c.tagName === 'SPAN'); return t ? { text: t.textContent } : null; })()`);
