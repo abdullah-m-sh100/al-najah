@@ -27,6 +27,26 @@ const reachable = await isTestDatabaseReachable();
 const pdf = (body = "1 0 obj << /Type /Catalog >> endobj\ntrailer << /Root 1 0 R >>") => Buffer.from(`%PDF-1.4\n${body}\n%%EOF\n`, "latin1");
 const sha = (b: Buffer) => createHash("sha256").update(b).digest("hex");
 
+/**
+ * A request body whose client disconnects mid-upload: it delivers `firstChunk`, then fails with "aborted" the next time the
+ * consumer asks for data. The failure is tied to the consumer reading (which is when its error handling is attached), never
+ * to a timer: a timer can fire while the upload is still doing its database work, destroying a stream nobody listens to
+ * yet, which Node reports as an uncaught `Error: aborted` (vitest then exits 1 although every test passed).
+ */
+function disconnectingBody(firstChunk: Buffer): Readable {
+  let delivered = false;
+  return new Readable({
+    read() {
+      if (!delivered) {
+        delivered = true;
+        this.push(firstChunk);
+      } else {
+        this.destroy(new Error("aborted"));
+      }
+    },
+  });
+}
+
 // ------------------------------------------------------------------ storage (no database)
 describe("local content storage", () => {
   const fresh = () => createLocalContentStorage(mkdtempSync(join(tmpdir(), "alnajah-storage-unit-")));
@@ -62,9 +82,7 @@ describe("local content storage", () => {
       expect(existsSync(join(s.root, "tmp", `${key}.part`))).toBe(false);
     }
     const key = s.newKey();
-    const broken = new Readable({ read() {} });
-    broken.push(Buffer.from("%PDF-1.4\n"));
-    setTimeout(() => broken.destroy(new Error("aborted")), 10);
+    const broken = disconnectingBody(Buffer.from("%PDF-1.4\n"));
     await expect(s.writeTemp(key, broken, 1024)).rejects.toThrow("aborted");
     expect(readdirSync(join(s.root, "tmp"))).toEqual([]);
     expect(new UploadRejectedError("too_large").reason).toBe("too_large");
@@ -286,9 +304,7 @@ describe.skipIf(!reachable)("PDF attachments on alnajah_test", () => {
   // S4-ACCEPTANCE-PREFLIGHT: the duplicate rule covers READY copies only (partial index), never retries or other lessons.
   it("duplicate policy: a failed attempt, a soft-deleted copy or another lesson never blocks the same PDF", async () => {
     const data = pdf("retry me");
-    const broken = new Readable({ read() {} });
-    broken.push(data.subarray(0, 12));
-    setTimeout(() => broken.destroy(new Error("aborted")), 20);
+    const broken = disconnectingBody(data.subarray(0, 12));
     await expect(h.content.uploads.upload({ teacherId: A.teacher._id, lessonId, title: "ملف", fileName: "a.pdf", declaredLength: null, body: broken })).rejects.toMatchObject({ code: "UPLOAD_INCOMPLETE" });
     expect(await LessonAttachment.countDocuments({ lessonId, status: "failed" })).toBe(1);
 
@@ -416,9 +432,7 @@ describe.skipIf(!reachable)("PDF attachments on alnajah_test", () => {
   });
 
   it("an interrupted upload body (client disconnect) → UPLOAD_INCOMPLETE, record failed, nothing kept", async () => {
-    const broken = new Readable({ read() {} });
-    broken.push(Buffer.from("%PDF-1.4\npartial"));
-    setTimeout(() => broken.destroy(new Error("aborted")), 20);
+    const broken = disconnectingBody(Buffer.from("%PDF-1.4\npartial"));
     await expect(h.content.uploads.upload({ teacherId: A.teacher._id, lessonId, title: "ملف", fileName: "a.pdf", declaredLength: null, body: broken })).rejects.toMatchObject({ code: "UPLOAD_INCOMPLETE" });
     expect(temps()).toEqual([]);
     expect((await LessonAttachment.findOne({ lessonId }).lean())?.status).toBe("failed");

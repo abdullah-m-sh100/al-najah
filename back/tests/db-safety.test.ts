@@ -16,6 +16,23 @@ const SKIP_DIRS = new Set(["node_modules", "dist", ".next", ".git", "coverage"])
 // Evaluated once, at module level; the tests that need a database skip (visibly) when none answers.
 const databaseReachable = await isTestDatabaseReachable();
 
+// Every scanned file is read ONCE, here at module load (the collection phase, which has no per-test timeout), and the tests below
+// only run their patterns over the text held in memory. Reading ~350 files inside a test made it hostage to the operating
+// system's file cache: a cold first read measured 3.7 s (and 9 s once in a full run) against ~35 ms warm, past the 5 s test timeout,
+// while the patterns themselves take ~2 ms. The files scanned and every pattern are unchanged.
+const fileTexts = new Map<string, string>();
+function textOf(file: string): string {
+  let text = fileTexts.get(file);
+  if (text === undefined) {
+    text = readFileSync(file, "utf8");
+    fileTexts.set(file, text);
+  }
+  return text;
+}
+function preload(files: readonly string[]): void {
+  for (const file of files) textOf(file);
+}
+
 function filesUnder(root: string, accept: (file: string) => boolean): string[] {
   if (!existsSync(root)) return [];
   const found: string[] = [];
@@ -43,6 +60,7 @@ describe("AC-DB-04: application code never calls a destructive database operatio
     ["Mongoose autoIndex enabled", /autoIndex:\s*true/],
   ];
   const sources = filesUnder(join(BACK, "src"), (f) => f.endsWith(".ts"));
+  preload(sources);
 
   it("scans the source tree (and finds something to scan)", () => {
     expect(sources.length).toBeGreaterThan(10);
@@ -50,7 +68,7 @@ describe("AC-DB-04: application code never calls a destructive database operatio
 
   it.each(FORBIDDEN)("src/ contains no %s", (_label, pattern) => {
     const offenders = sources
-      .filter((file) => pattern.test(readFileSync(file, "utf8")))
+      .filter((file) => pattern.test(textOf(file)))
       .map((file) => relative(BACK, file));
     expect(offenders).toEqual([]);
   });
@@ -71,6 +89,7 @@ describe("AC-DB-07: identifiers contain no invisible or bidirectional-control ch
     ...filesUnder(join(REPO, "front", "src"), () => true),
     ...filesUnder(join(REPO, "front", ".env.example"), () => true),
   ];
+  preload(files);
 
   it("scans back/ and front/src", () => {
     expect(files.length).toBeGreaterThan(50);
@@ -78,7 +97,7 @@ describe("AC-DB-07: identifiers contain no invisible or bidirectional-control ch
 
   it("no alnajah_* name has an invisible character inside or next to it", () => {
     const offenders = files
-      .filter((file) => NEXT_TO_NAME.test(readFileSync(file, "utf8")))
+      .filter((file) => NEXT_TO_NAME.test(textOf(file)))
       .map((file) => relative(REPO, file));
     expect(offenders).toEqual([]);
   });
@@ -86,7 +105,7 @@ describe("AC-DB-07: identifiers contain no invisible or bidirectional-control ch
   it("every database name used by the project is plain ASCII", () => {
     const names = new Set<string>();
     for (const file of files) {
-      for (const match of readFileSync(file, "utf8").matchAll(/alnajah_[^\s"'`/?,;:)\]}<>]*/g)) names.add(match[0]);
+      for (const match of textOf(file).matchAll(/alnajah_[^\s"'`/?,;:)\]}<>]*/g)) names.add(match[0]);
     }
     expect(names.size).toBeGreaterThan(0);
     for (const name of names) expect(name, JSON.stringify(name)).toMatch(/^[\x21-\x7E]+$/);
