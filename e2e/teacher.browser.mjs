@@ -143,6 +143,9 @@ try {
   const has = (t) => waitFor(`document.body.innerText.includes(${JSON.stringify(t)})`);
   const fill = (sel, v) => js(`(() => { const el = document.querySelector(${JSON.stringify(sel)}); if (!el) return false; const proto = el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype; Object.getOwnPropertyDescriptor(proto, 'value').set.call(el, ${JSON.stringify(v)}); el.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
   const clickText = (sel, t) => js(`(() => { const b = [...document.querySelectorAll(${JSON.stringify(sel)})].find((x) => x.textContent.includes(${JSON.stringify(t)}) && x.checkVisibility() && !x.disabled); if (!b) return false; b.click(); return true; })()`);
+  // Deterministic synchronisation for dialogs: wait for the element itself (visible and enabled) instead of sleeping a fixed time.
+  const clickWhenReady = async (sel, t, ms = 10000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await clickText(sel, t)) return true; await sleep(100); } return false; };
+  const dialogOpen = (inner = "") => waitFor(`!!document.querySelector(${JSON.stringify(`dialog:modal ${inner}`.trim())})`);
   const shot = async (name) => { const s = await send("Page.captureScreenshot", { format: "png" }); writeFileSync(join(OUT, `${name}.png`), Buffer.from(s.data, "base64")); };
   const viewport = (w, h = 900) => send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 1, mobile: w < 768 });
   const overflow = () => js("document.documentElement.scrollWidth > document.documentElement.clientWidth");
@@ -288,24 +291,25 @@ try {
   check("students: header «طلاب المجموعة», h1 names the group, pending tab", (await js("document.querySelector('header p').textContent")) === "طلاب المجموعة" && (await visibleH1())[0]?.includes(g1.name) && (await js("document.querySelector('[role=group] button[aria-pressed=true]').textContent")) === "طلبات الانضمام");
   check("students: masked e-mails only", await js("[...document.querySelectorAll('main ul li bdi')].every((b) => b.textContent.includes('*'))"));
   await shot("teacher-students-1280");
-  await clickText("main ul li button", "قبول");
-  await sleep(250);
-  check("approve opens a modal confirmation", await js("!!document.querySelector('dialog:modal')"));
+  await clickWhenReady("main ul li button", "قبول");
+  check("approve opens a modal confirmation", await dialogOpen());
   await js("(() => { const b = document.querySelector('dialog:modal button[type=submit]'); b.click(); b.click(); })()");
   await has("تم قبول");
   check("approve → one request, database approved", posts.filter((p) => p.endsWith("/approve")).length === 1 && (await countBy(g1Id, "approved")) === 3);
-  await clickText("main ul li button", "رفض");
-  await sleep(250);
+  await clickWhenReady("main ul li button", "رفض");
+  await dialogOpen("textarea[name=reason]");
   await fill("dialog textarea[name=reason]", "الرمز وصل بالخطأ");
-  await clickText("dialog button[type=submit]", "تأكيد الرفض");
+  // The reason must be in the field (and the confirm button enabled) before confirming.
+  await waitFor(`document.querySelector('dialog textarea[name=reason]')?.value === ${JSON.stringify("الرمز وصل بالخطأ")}`);
+  await clickWhenReady("dialog button[type=submit]", "تأكيد الرفض");
   await has("تم رفض");
   const rejectedM = await col("memberships").findOne({ groupId: g1Id, status: "rejected" });
   check("reject with a reason → database rejected + reason", rejectedM?.rejectionReason === "الرمز وصل بالخطأ", rejectedM?.rejectionReason);
   await clickText("[role=group] button", "الطلاب المقبولون");
   await waitFor("[...document.querySelectorAll('main ul li button')].some((b) => b.textContent.includes('إزالة'))");
-  await clickText("main ul li button", "إزالة من المجموعة");
-  await sleep(250);
-  await clickText("dialog button[type=submit]", "تأكيد الإزالة");
+  await clickWhenReady("main ul li button", "إزالة من المجموعة");
+  await dialogOpen();
+  await clickWhenReady("dialog button[type=submit]", "تأكيد الإزالة");
   await has("من المجموعة.");
   check("remove an approved student → database removed (by teacher)", (await col("memberships").countDocuments({ groupId: g1Id, status: "removed", removedBy: "teacher" })) === 1);
   check("decision notices reach the isolated outbox only", readOutbox(copy.outbox).filter((m) => m.kind === "membership_decision").length === 2);
@@ -319,9 +323,9 @@ try {
   // Someone fills the last seat meanwhile (another tab): the UI still shows 199 and offers «قبول».
   // The OLDEST request (last row) is approved elsewhere; the UI then approves the newest one (first row).
   await apiPost(tCookie, `/teacher/memberships/${g2Pending[2]}/approve`);
-  await clickText("main ul li button", "قبول");
-  await sleep(250);
-  await clickText("dialog button[type=submit]", "تأكيد القبول");
+  await clickWhenReady("main ul li button", "قبول");
+  await dialogOpen();
+  await clickWhenReady("dialog button[type=submit]", "تأكيد القبول");
   check("409 GROUP_CAPACITY_REACHED → message, list refreshed, nothing approved beyond 200", (await has("اكتمل عدد الطلاب المقبولين في المجموعة قبل تنفيذ القبول")) && (await countBy(g2Id, "approved")) === 200);
   await settle();
   const full = await js("(() => ({ text: document.querySelector('[data-testid=group-capacity]').textContent, state: document.querySelector('[role=meter]').closest('section').innerText, approveDisabled: [...document.querySelectorAll('main ul li button')].filter((b) => b.textContent.trim() === 'قبول').every((b) => b.disabled) }))()");
