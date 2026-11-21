@@ -17,6 +17,7 @@
     "db:inspect-users": "tsx src/maintenance/inspect-users.ts",
     "db:ensure-indexes": "tsx src/maintenance/ensure-indexes.ts",
     "students:search-backfill": "tsx src/maintenance/students-search-backfill.ts",
+    "students:audit-check": "tsx src/maintenance/student-audit-check.ts",
     "auth:cleanup": "tsx src/maintenance/auth-cleanup.ts",
     "admin:create": "tsx src/maintenance/admin-create.ts",
     "mail:outbox": "tsx src/maintenance/mail-outbox.ts",
