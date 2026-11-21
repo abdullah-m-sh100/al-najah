@@ -79,7 +79,14 @@ export interface MembershipsServiceOptions {
 }
 
 const MINE = { schemaVersion: MEMBERSHIP_SCHEMA_VERSION } as const;
-type StudentLean = { _id: Types.ObjectId; fullName: string; email: string };
+type StudentLean = { _id: Types.ObjectId; fullName: string; email: string; status: string };
+/**
+ * The student lookup of the teacher views: Sprint 1 STUDENT documents only (`role` added in P2-C, alongside the schema version),
+ * so a record of another role can never be shown, nor counted as an active student. `status` is read to derive
+ * `accountStatus` and is never returned.
+ */
+const STUDENT_RECORDS = { role: "student", schemaVersion: SCHEMA_VERSION } as const;
+const STUDENT_FIELDS = "fullName email status";
 type GroupLean = { _id: Types.ObjectId; name: string };
 
 const errorName = (error: unknown): string => (error instanceof Error ? error.name : "UnknownError");
@@ -103,9 +110,14 @@ export function createMembershipsService(options: MembershipsServiceOptions = {}
     return toStudentMembership(membership, group ?? { _id: membership.groupId, name: "" });
   }
 
+  /** A membership whose student record cannot be found: reported internally by ids only; the teacher just sees `inactive`. */
+  const missingStudent = (membership: MembershipLean): void =>
+    logger.warn(`memberships.integrity.missing_student membershipId=${membership._id.toString()} groupId=${membership.groupId.toString()}`);
+
   async function teacherView(membership: MembershipLean): Promise<TeacherMembershipDto> {
-    const student = await User.findOne({ _id: membership.studentId, schemaVersion: SCHEMA_VERSION }).select("fullName email").lean<StudentLean>();
-    return toTeacherMembership(membership, student ?? { fullName: "", email: "" });
+    const student = await User.findOne({ _id: membership.studentId, ...STUDENT_RECORDS }).select(STUDENT_FIELDS).lean<StudentLean>();
+    if (!student) missingStudent(membership);
+    return toTeacherMembership(membership, student ?? null);
   }
 
   /** The teacher-side transitions. `from` is the only status the update may start from. */
@@ -212,12 +224,17 @@ export function createMembershipsService(options: MembershipsServiceOptions = {}
         // The real number of approved memberships (not the seats, which may include a reservation in flight).
         Membership.countDocuments({ groupId: groupObjectId, teacherId, ...MINE, status: "approved" }),
       ]);
+      // ONE batch lookup for the whole page (no query per row); it also gives each student's account status (P2-C).
       const students = rows.length
-        ? await User.find({ _id: { $in: rows.map((row) => row.studentId) }, schemaVersion: SCHEMA_VERSION }).select("fullName email").lean<StudentLean[]>()
+        ? await User.find({ _id: { $in: rows.map((row) => row.studentId) }, ...STUDENT_RECORDS }).select(STUDENT_FIELDS).lean<StudentLean[]>()
         : [];
       const byId = new Map(students.map((student) => [student._id.toString(), student]));
       return {
-        memberships: rows.map((row) => toTeacherMembership(row, byId.get(row.studentId.toString()) ?? { fullName: "", email: "" })),
+        memberships: rows.map((row) => {
+          const student = byId.get(row.studentId.toString()) ?? null;
+          if (!student) missingStudent(row);
+          return toTeacherMembership(row, student);
+        }),
         pagination: { page, pageSize, total, totalPages: Math.ceil(total / pageSize) },
         capacity: { approved, max: GROUP_MAX_APPROVED },
       };

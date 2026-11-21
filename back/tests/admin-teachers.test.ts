@@ -15,6 +15,11 @@ import { createAuthServices } from "../src/modules/auth/auth.routes.js";
 import { PendingRegistration, Session, TeacherProfile, User } from "../src/modules/auth/models/index.js";
 import { InMemoryMailService } from "../src/modules/mail/index.js";
 import { logger } from "../src/utils/logger.js";
+import { AppError } from "../src/utils/app-error.js";
+import { AuditInputError, AuditWriteError } from "../src/modules/audit/audit.errors.js";
+import { createAuditService, type AuditService } from "../src/modules/audit/audit.service.js";
+import { AdminAuditEvent } from "../src/modules/audit/models/admin-audit-event.model.js";
+import { captureLogs } from "./helpers/auth-api.js";
 import { CLOCK_START, HOUR, createSessionFor, createTeacherProfile, createUser, fakeClock, serviceWithClock } from "./helpers/auth-fixtures.js";
 import { LOGIN, ME, ORIGIN, cookieHeader, realHasher, tokenOf } from "./helpers/auth-api.js";
 import { clearCollections, connectTestDatabase, disconnectTestDatabase, isTestDatabaseReachable } from "./helpers/test-db.js";
@@ -575,5 +580,262 @@ describe.skipIf(!reachable)("S2-UNIFIED-03 admin teacher approval on alnajah_tes
     expect(source).not.toMatch(/deleteOne|deleteMany|findOneAndDelete|findByIdAndUpdate|updateMany|replaceOne|\.save\(|insertMany|\.create\(/);
     expect(source.match(/findOneAndUpdate\(/g)).toHaveLength(1);
     expect(source).toMatch(/status: "pending_approval" \}/);
+  });
+});
+
+// ==================================================================================================================== P2-C
+/**
+ * Sprint 4.5 P2-C - the best-effort audit of teacher decisions (D-P2-1, owner decisions O-6 and O-8). The decision, its answer,
+ * its errors, its sessions and its email are exactly those of Sprint 2 whatever happens to the audit; the audit block has its own
+ * error boundary. Diagnostics hold ids and a `category` only. Writes go to `alnajah_test` only.
+ */
+describe.skipIf(!reachable)("P2-C best-effort teacher decision audit on alnajah_test", () => {
+  const REJECTION = "المؤهلات المرفقة غير كافية حاليًا 6603";
+
+  function auditedHarness(audit?: AuditService) {
+    const clock = fakeClock();
+    const sessions = serviceWithClock({ now: clock.now });
+    const mail = new InMemoryMailService();
+    const auth = createAuthServices({ mail: new InMemoryMailService(), now: clock.now, getPasswordHasher: realHasher, sessions });
+    const teachers = createTeacherApprovalService({ sessions, now: clock.now, mail, ...(audit ? { audit } : {}) });
+    const app = createApp({ auth, adminTeachers: teachers });
+    const post = (token: string, path: string, body: unknown = {}) =>
+      request(app).post(path).set("Origin", ORIGIN).set("Content-Type", "application/json").set("Cookie", cookieHeader(token)).send(JSON.stringify(body));
+    return { app, clock, sessions, mail, post };
+  }
+
+  async function adminOf(x: ReturnType<typeof auditedHarness>) {
+    const user = await createUser({ role: "admin", status: "approved" });
+    return { user, token: (await createSessionFor(x.sessions, user._id)).token };
+  }
+  async function pendingTeacher(email?: string) {
+    const user = await createUser({ role: "teacher", status: "pending_approval", ...(email ? { email } : {}) });
+    await createTeacherProfile(user._id);
+    return user;
+  }
+  const events = () => mongoose.connection.collection("adminAuditLog").find({}).sort({ _id: 1 }).toArray();
+  const collectionNames = async () => (await mongoose.connection.db!.listCollections({}, { nameOnly: true }).toArray()).map((c) => c.name);
+  /** The answer without what differs between two fixtures (ids, email, creation time): the rest must be identical. */
+  const shape = (body: unknown): string =>
+    JSON.stringify(body, (key, value) => (key === "id" || key === "email" || key === "createdAt" || key === "userId" ? "<x>" : value));
+
+  beforeAll(async () => {
+    await connectTestDatabase();
+    await Promise.all([User.init(), TeacherProfile.init(), Session.init(), PendingRegistration.init(), AdminAuditEvent.init()]);
+  });
+  beforeEach(async () => {
+    await clearCollections();
+    await AdminAuditEvent.createCollection().catch(() => undefined);
+    await AdminAuditEvent.createIndexes();
+  });
+  afterEach(() => vi.restoreAllMocks());
+  afterAll(async () => {
+    await clearCollections();
+    await disconnectTestDatabase();
+  });
+
+  it("approval with the audit index: one teacher.approved event keyed by the decision stamp; no reason", async () => {
+    const x = auditedHarness();
+    const admin = await adminOf(x);
+    const t = await pendingTeacher();
+    const res = await x.post(admin.token, `${BASE}/${t._id}/approve`);
+    expect(res.status).toBe(200);
+    const stored = await rawUser(t._id);
+    const all = await events();
+    expect(all).toHaveLength(1);
+    expect(all[0]).toMatchObject({
+      actorType: "admin",
+      action: "teacher.approved",
+      targetType: "teacher",
+      before: { status: "pending_approval" },
+      after: { status: "approved" },
+      reason: null,
+      meta: {},
+      dedupeKey: `teacher.approved:${t._id.toString()}:${(stored?.statusChangedAt as Date).getTime()}`,
+    });
+    expect(String(all[0]?.actorId)).toBe(admin.user._id.toString());
+    expect(String(all[0]?.targetId)).toBe(t._id.toString());
+  });
+
+  it("rejection with the audit index: one teacher.rejected event with the STORED reason (trimmed); sessions revoked as before", async () => {
+    const x = auditedHarness();
+    const admin = await adminOf(x);
+    const t = await pendingTeacher();
+    await createSessionFor(x.sessions, t._id);
+    const res = await x.post(admin.token, `${BASE}/${t._id}/reject`, { reason: `  ${REJECTION}  ` });
+    expect(res.status).toBe(200);
+    const [event] = await events();
+    expect(event).toMatchObject({ action: "teacher.rejected", before: { status: "pending_approval" }, after: { status: "rejected" }, reason: REJECTION });
+    expect((await rawUser(t._id))?.statusReason).toBe(REJECTION);
+    expect(await mongoose.connection.collection("sessions").countDocuments({ userId: t._id, revokedAt: null })).toBe(0);
+  });
+
+  it("a rejection without a reason records reason null", async () => {
+    const x = auditedHarness();
+    const admin = await adminOf(x);
+    const t = await pendingTeacher();
+    expect((await x.post(admin.token, `${BASE}/${t._id}/reject`, {})).status).toBe(200);
+    expect((await events())[0]).toMatchObject({ action: "teacher.rejected", reason: null });
+  });
+
+  it("O-6: without IDX-04 the decision succeeds (never 503), nothing is written, the collection is not created, and the skip is logged by ids", async () => {
+    await mongoose.connection.db!.dropCollection("adminAuditLog");
+    const logs = captureLogs();
+    const x = auditedHarness();
+    const admin = await adminOf(x);
+    const a = await pendingTeacher();
+    const r = await pendingTeacher();
+    expect((await x.post(admin.token, `${BASE}/${a._id}/approve`)).status).toBe(200);
+    expect((await x.post(admin.token, `${BASE}/${r._id}/reject`, { reason: REJECTION })).status).toBe(200);
+    expect((await rawUser(a._id))?.status).toBe("approved");
+    expect((await rawUser(r._id))?.status).toBe("rejected");
+    expect(await collectionNames()).not.toContain("adminAuditLog");
+    const text = logs.lines().join("\n");
+    expect(text).toContain(`admin.audit.skipped category=index_unavailable action=teacher.approved teacherId=${a._id.toString()} adminId=${admin.user._id.toString()}`);
+    expect(text).toContain(`admin.audit.skipped category=index_unavailable action=teacher.rejected teacherId=${r._id.toString()}`);
+    expect(logs.all()).not.toMatch(/6603|reason=|@example\.com/);
+  });
+
+  it("O-6: the answer, the sessions and the email are identical with and without a working audit", async () => {
+    // With the audit.
+    const ok = auditedHarness();
+    const okAdmin = await adminOf(ok);
+    const t1 = await pendingTeacher("same@example.com");
+    await createSessionFor(ok.sessions, t1._id);
+    const approvedOk = await ok.post(okAdmin.token, `${BASE}/${t1._id}/approve`);
+    const t2 = await pendingTeacher("other@example.com");
+    await createSessionFor(ok.sessions, t2._id);
+    const rejectedOk = await ok.post(okAdmin.token, `${BASE}/${t2._id}/reject`, { reason: REJECTION });
+    const sessionsOk = [await mongoose.connection.collection("sessions").countDocuments({ userId: t1._id, revokedAt: null }), await mongoose.connection.collection("sessions").countDocuments({ userId: t2._id, revokedAt: null })];
+    const mailOk = ok.mail.decisions.map((d) => [d.decision, d.reason]);
+    expect(await events()).toHaveLength(2);
+
+    // Without it (every audit write fails).
+    await clearCollections();
+    const failing: AuditService = { ...createAuditService(), ensureWritable: async () => undefined, record: async () => { throw new AuditWriteError("teacher.approved", "teacher", null, "MongoServerError"); } };
+    const bad = auditedHarness(failing);
+    const badAdmin = await adminOf(bad);
+    const u1 = await pendingTeacher("same@example.com");
+    await createSessionFor(bad.sessions, u1._id);
+    const approvedBad = await bad.post(badAdmin.token, `${BASE}/${u1._id}/approve`);
+    const u2 = await pendingTeacher("other@example.com");
+    await createSessionFor(bad.sessions, u2._id);
+    const rejectedBad = await bad.post(badAdmin.token, `${BASE}/${u2._id}/reject`, { reason: REJECTION });
+
+    expect([approvedBad.status, rejectedBad.status]).toEqual([approvedOk.status, rejectedOk.status]);
+    expect(shape(approvedBad.body)).toBe(shape(approvedOk.body));
+    expect(shape(rejectedBad.body)).toBe(shape(rejectedOk.body));
+    expect([await mongoose.connection.collection("sessions").countDocuments({ userId: u1._id, revokedAt: null }), await mongoose.connection.collection("sessions").countDocuments({ userId: u2._id, revokedAt: null })]).toEqual(sessionsOk);
+    expect(bad.mail.decisions.map((d) => [d.decision, d.reason])).toEqual(mailOk);
+    expect(await events()).toHaveLength(0);
+  });
+
+  it("O-8: a storage write failure is logged as write_failed with the error class only (no driver text, no reason)", async () => {
+    const logs = captureLogs();
+    const x = auditedHarness();
+    const admin = await adminOf(x);
+    const t = await pendingTeacher();
+    vi.spyOn(AdminAuditEvent, "create").mockRejectedValueOnce(Object.assign(new Error(`write failed near ${REJECTION} at mongodb://u:p@h`), { name: "MongoServerError" }) as never);
+    const res = await x.post(admin.token, `${BASE}/${t._id}/reject`, { reason: REJECTION });
+    expect(res.status).toBe(200);
+    expect(res.body.data.teacher.status).toBe("rejected");
+    expect(x.mail.decisions).toHaveLength(1);
+    const text = logs.lines().join("\n");
+    expect(text).toContain(`admin.audit.write_failed category=write_failed action=teacher.rejected teacherId=${t._id.toString()} adminId=${admin.user._id.toString()} error=MongoServerError`);
+    expect(logs.all()).not.toMatch(/6603|mongodb:|u:p@|write failed near/);
+    expect(await events()).toHaveLength(0);
+  });
+
+  it("O-8: every other audit outcome is contained and categorised: invalid event, unexpected error, unexpected gate error, duplicate, gate refusal inside record", async () => {
+    const cases: Array<[string, Partial<AuditService>]> = [
+      ["admin.audit.write_failed category=invalid_event", { ensureWritable: async () => undefined, record: async () => { throw new AuditInputError([{ path: "reason", code: "too_long" }]); } }],
+      ["admin.audit.write_failed category=unexpected", { ensureWritable: async () => undefined, record: async () => { throw new Error(`boom ${REJECTION}`); } }],
+      ["admin.audit.skipped category=unexpected", { ensureWritable: async () => { throw new TypeError(`probe ${REJECTION}`); } }],
+      ["admin.audit.skipped category=duplicate", { ensureWritable: async () => undefined, record: async () => ({ status: "duplicate" as const }) }],
+      ["admin.audit.skipped category=index_unavailable", { ensureWritable: async () => undefined, record: async () => { throw new AppError(503, "SERVICE_UNAVAILABLE", "The audit log is not available yet"); } }],
+    ];
+    for (const [expected, override] of cases) {
+      await clearCollections();
+      const logs = captureLogs();
+      const x = auditedHarness({ ...createAuditService(), ...override });
+      const admin = await adminOf(x);
+      const t = await pendingTeacher();
+      const res = await x.post(admin.token, `${BASE}/${t._id}/reject`, { reason: REJECTION });
+      expect(res.status, expected).toBe(200);
+      expect((await rawUser(t._id))?.status, expected).toBe("rejected");
+      expect(x.mail.decisions, expected).toHaveLength(1);
+      expect(logs.lines().join("\n"), expected).toContain(`${expected} action=teacher.rejected teacherId=${t._id.toString()}`);
+      expect(logs.all(), expected).not.toMatch(/6603|boom|probe/);
+      vi.restoreAllMocks();
+    }
+  });
+
+  it("the audit boundary covers only the audit: a failing decision (409, 404, 400, 403) still fails as before and writes no event", async () => {
+    const x = auditedHarness();
+    const admin = await adminOf(x);
+    const t = await pendingTeacher();
+    expect((await x.post(admin.token, `${BASE}/${t._id}/approve`)).status).toBe(200);
+    const again = await x.post(admin.token, `${BASE}/${t._id}/approve`);
+    expect([again.status, again.body.error.code]).toEqual([409, "TEACHER_STATUS_CONFLICT"]);
+    expect((await x.post(admin.token, `${BASE}/${t._id}/reject`, { reason: REJECTION })).status).toBe(409);
+    expect((await x.post(admin.token, `${BASE}/${new Types.ObjectId()}/approve`)).status).toBe(404);
+    expect((await x.post(admin.token, `${BASE}/${t._id}/reject`, { reason: "latin only" })).status).toBe(400);
+    const noProfile = await createUser({ role: "teacher", status: "pending_approval" });
+    expect((await x.post(admin.token, `${BASE}/${noProfile._id}/approve`)).body.error.code).toBe("TEACHER_PROFILE_MISSING");
+    const student = await createUser({ role: "student", status: "approved" });
+    const studentToken = (await createSessionFor(x.sessions, student._id)).token;
+    expect((await x.post(studentToken, `${BASE}/${noProfile._id}/approve`)).status).toBe(403);
+    expect(await events()).toHaveLength(1); // only the one committed decision
+  });
+
+  it("concurrent decisions on one teacher: one wins, one event", async () => {
+    const x = auditedHarness();
+    const admin = await adminOf(x);
+    const t = await pendingTeacher();
+    const res = await Promise.all([x.post(admin.token, `${BASE}/${t._id}/approve`), x.post(admin.token, `${BASE}/${t._id}/reject`, { reason: REJECTION }), x.post(admin.token, `${BASE}/${t._id}/approve`)]);
+    expect(res.map((r) => r.status).sort()).toEqual([200, 409, 409]);
+    expect(await events()).toHaveLength(1);
+  });
+
+  it("no historical backfill: teachers decided before (or decided while the audit was unavailable) never get an event later", async () => {
+    await mongoose.connection.db!.dropCollection("adminAuditLog");
+    const x = auditedHarness();
+    const admin = await adminOf(x);
+    const early = await pendingTeacher();
+    expect((await x.post(admin.token, `${BASE}/${early._id}/approve`)).status).toBe(200); // skipped: no index
+    const legacyApproved = await createUser({ role: "teacher", status: "approved" });
+    await createTeacherProfile(legacyApproved._id);
+
+    // The index arrives; reading and listing teachers, and a new decision, write only the new decision's event.
+    await AdminAuditEvent.createCollection().catch(() => undefined);
+    await AdminAuditEvent.createIndexes();
+    const later = await pendingTeacher();
+    await request(x.app).get(BASE).set("Origin", ORIGIN).set("Cookie", cookieHeader(admin.token));
+    await request(x.app).get(`${BASE}/${early._id}`).set("Origin", ORIGIN).set("Cookie", cookieHeader(admin.token));
+    expect((await x.post(admin.token, `${BASE}/${later._id}/approve`)).status).toBe(200);
+    const all = await events();
+    expect(all.map((e) => String(e.targetId))).toEqual([later._id.toString()]);
+  });
+
+  it("the teacher-visible answers and logs never carry the rejection reason as a diagnostic; the event is the only audit copy", async () => {
+    const logs = captureLogs();
+    const x = auditedHarness();
+    const admin = await adminOf(x);
+    const t = await pendingTeacher();
+    expect((await x.post(admin.token, `${BASE}/${t._id}/reject`, { reason: REJECTION })).status).toBe(200);
+    expect(logs.all()).not.toContain("6603");
+    expect((await events()).map((e) => e.reason)).toEqual([REJECTION]);
+  });
+
+  it("the teacher service source keeps the audit inside its own boundary and logs no reason", () => {
+    const source = readFileSync(fileURLToPath(new URL("../src/modules/admin/teacher-approval.service.ts", import.meta.url)), "utf8");
+    const logLines = source.split("\n").filter((line) => /logger\.(info|warn|error)\(/.test(line));
+    for (const line of logLines.filter((l) => l.includes("admin.audit."))) expect(/reason|statusReason|email/i.test(line), line).toBe(false);
+    expect(source).not.toMatch(/admin\.audit\.[a-z_]+ reason=/);
+    // The decision itself (the conditional update) is outside the audit helper.
+    const helper = source.slice(source.indexOf("async function recordDecision"), source.indexOf("async function notify"));
+    expect(helper).not.toContain("findOneAndUpdate");
+    expect(helper).not.toContain("revokeAllForUser");
+    expect(helper).not.toContain("sendTeacherDecisionEmail");
   });
 });

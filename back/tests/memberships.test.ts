@@ -223,7 +223,8 @@ describe.skipIf(!reachable)("group memberships on alnajah_test", () => {
     expect(p1.body.data.pagination).toEqual({ page: 1, pageSize: 20, total: 23, totalPages: 2 });
     const item = p1.body.data.memberships[0];
     expect(Object.keys(item).sort()).toEqual(["id", "rejectionReason", "removedBy", "requestedAt", "status", "statusChangedAt", "student"]);
-    expect(Object.keys(item.student).sort()).toEqual(["fullName", "maskedEmail"]);
+    expect(Object.keys(item.student).sort()).toEqual(["accountStatus", "fullName", "maskedEmail"]); // P2-C adds accountStatus only
+    expect(item.student.accountStatus).toBe("active");
     expect(item.student.maskedEmail).toBe("s***@example.com");
     expect(JSON.stringify(p1.body)).not.toMatch(SECRET);
     expect(JSON.stringify(p1.body)).not.toMatch(/st\d+@example\.com/);
@@ -453,5 +454,160 @@ describe.skipIf(!reachable)("group memberships on alnajah_test", () => {
     expect(limited.status).toBe(429);
     // Group creation keeps its own budget.
     expect((await h.post("/api/v1/teacher/groups", { name: "مجموعة جديدة" }, tokenA)).status).toBe(201);
+  });
+});
+
+// ==================================================================================================================== P2-C
+/**
+ * Sprint 4.5 P2-C - `accountStatus` in every teacher view of a membership (04 section R, 07 section 8, R-44, A-7, T-P2-17). The teacher
+ * learns active / inactive only; the student lookup is one batch for a page and is limited to student records (owner decision).
+ */
+describe.skipIf(!reachable)("P2-C teacher membership accountStatus on alnajah_test", () => {
+  let h: StudentHarness;
+  let A: Awaited<ReturnType<typeof teacherWithGroup>>;
+  let tokenA: string;
+  const users = () => mongoose.connection.collection("users");
+  // The masked email keeps only its domain (Sprint 3), so the clear local part is what must never appear.
+  const PRIVATE = /suspended|statusReason|statusChangedBy|"role"|schemaVersion|passwordHash|acct[0-9]+-|ageAssurance|"phone"/;
+
+  beforeAll(async () => {
+    await connectTestDatabase();
+    await Promise.all([User.init(), TeacherProfile.init(), Session.init(), PendingRegistration.init(), Group.init(), StudentProfile.init(), Membership.init()]);
+  });
+  beforeEach(async () => {
+    await clearCollections();
+    await Promise.all([Group.createIndexes(), StudentProfile.createIndexes(), Membership.createIndexes()]);
+    h = studentHarness();
+    A = await teacherWithGroup("الرياضيات للصف العاشر");
+    tokenA = (await createSessionFor(h.sessions, A.teacher._id)).token;
+  });
+  afterEach(() => vi.restoreAllMocks());
+  afterAll(async () => {
+    await clearCollections();
+    await disconnectTestDatabase();
+  });
+
+  let n = 0;
+  /** An approved adult student with a pending request in A's group; returns the student and the membership id. */
+  async function requester(name = "طالب للاختبار") {
+    n += 1;
+    const s = await adultStudent(`${name} ${"أبجدهوزحطيكلمنسعفصقرشت"[n % 22]}`, `acct${n}-${Date.now()}@example.com`);
+    const t = (await createSessionFor(h.sessions, s._id)).token;
+    h.advanceLimiters(HOUR);
+    const res = await h.post(JOIN, { groupCode: A.group.code }, t);
+    expect(res.status).toBe(201);
+    return { student: s, membershipId: res.body.data.membership.id as string };
+  }
+  const list = (query = "") => h.get(queue(A.group._id.toString(), query), tokenA);
+  const statusOf = (body: { data: { memberships: Array<{ id: string; student: { accountStatus: string } }> } }, id: string) =>
+    body.data.memberships.find((m) => m.id === id)?.student.accountStatus;
+
+  it("approved is active; suspended, rejected and any other status are inactive; the real status is never shown", async () => {
+    const active = await requester();
+    const suspended = await requester();
+    const rejected = await requester();
+    const pending = await requester();
+    await users().updateOne({ _id: suspended.student._id }, { $set: { status: "suspended" } });
+    await users().updateOne({ _id: rejected.student._id }, { $set: { status: "rejected" } });
+    await users().updateOne({ _id: pending.student._id }, { $set: { status: "pending_verification" } });
+    const res = await list();
+    expect(res.status).toBe(200);
+    expect(statusOf(res.body, active.membershipId)).toBe("active");
+    expect(statusOf(res.body, suspended.membershipId)).toBe("inactive");
+    expect(statusOf(res.body, rejected.membershipId)).toBe("inactive");
+    expect(statusOf(res.body, pending.membershipId)).toBe("inactive");
+    for (const m of res.body.data.memberships) {
+      expect(Object.keys(m.student).sort()).toEqual(["accountStatus", "fullName", "maskedEmail"]);
+      expect(["active", "inactive"]).toContain(m.student.accountStatus);
+    }
+    expect(JSON.stringify(res.body)).not.toMatch(PRIVATE);
+  });
+
+  it("a missing student, a record of another role and a legacy record are inactive with no detail, and are reported internally by ids only", async () => {
+    const missing = await requester();
+    const otherRole = await requester();
+    const legacy = await requester();
+    const fine = await requester();
+    await users().deleteOne({ _id: missing.student._id });
+    await users().updateOne({ _id: otherRole.student._id }, { $set: { role: "teacher" } }); // still "approved": must NOT count as active
+    await users().updateOne({ _id: legacy.student._id }, { $set: { schemaVersion: 0 } });
+    const logs = captureLogs();
+    const res = await list();
+    for (const odd of [missing, otherRole, legacy]) {
+      const row = res.body.data.memberships.find((m: { id: string }) => m.id === odd.membershipId);
+      expect(row.student).toEqual({ fullName: "", maskedEmail: row.student.maskedEmail, accountStatus: "inactive" });
+      expect(logs.lines().join("\n")).toContain(`memberships.integrity.missing_student membershipId=${odd.membershipId} groupId=${A.group._id.toString()}`);
+    }
+    expect(statusOf(res.body, fine.membershipId)).toBe("active");
+    expect(logs.lines().filter((l) => l.startsWith("memberships.integrity.missing_student"))).toHaveLength(3);
+    expect(logs.all()).not.toMatch(/@example\.com|طالب للاختبار/);
+    // Nothing tells the teacher that a record is missing.
+    expect(JSON.stringify(res.body)).not.toMatch(/missing|integrity|deleted|orphan/i);
+  });
+
+  it("the field is in all four teacher answers: list, approve, reject and remove", async () => {
+    const a = await requester();
+    const r = await requester();
+    await users().updateOne({ _id: r.student._id }, { $set: { status: "suspended" } });
+    const approved = await h.post(act(a.membershipId, "approve"), {}, tokenA);
+    expect(approved.status).toBe(200);
+    expect(approved.body.data.membership.student.accountStatus).toBe("active");
+    const rejectedRes = await h.post(act(r.membershipId, "reject"), { reason: "لا توجد مقاعد مناسبة الآن" }, tokenA);
+    expect(rejectedRes.status).toBe(200);
+    expect(rejectedRes.body.data.membership.student.accountStatus).toBe("inactive");
+    const removed = await h.post(act(a.membershipId, "remove"), {}, tokenA);
+    expect(removed.status).toBe(200);
+    expect(removed.body.data.membership.student.accountStatus).toBe("active");
+    for (const body of [approved.body, rejectedRes.body, removed.body]) {
+      expect(Object.keys(body.data.membership.student).sort()).toEqual(["accountStatus", "fullName", "maskedEmail"]);
+      expect(JSON.stringify(body)).not.toMatch(PRIVATE);
+    }
+    const listed = await list("?status=removed");
+    expect(listed.body.data.memberships[0].student.accountStatus).toBe("active");
+  });
+
+  it("D-P2-4: decisions about a suspended student work as before: approving reserves a seat, removing frees it; the answer only says inactive", async () => {
+    const s = await requester();
+    await users().updateOne({ _id: s.student._id }, { $set: { status: "suspended" } });
+    const seats = async () => ((await Group.findById(A.group._id).lean())?.seats ?? []).length;
+    expect(await seats()).toBe(0);
+    const approved = await h.post(act(s.membershipId, "approve"), {}, tokenA);
+    expect([approved.status, approved.body.data.membership.status, approved.body.data.membership.student.accountStatus]).toEqual([200, "approved", "inactive"]);
+    expect(await seats()).toBe(1);
+    expect((await list("?status=approved")).body.data.capacity).toEqual({ approved: 1, max: 200 });
+    const removed = await h.post(act(s.membershipId, "remove"), {}, tokenA);
+    expect([removed.status, removed.body.data.membership.status]).toEqual([200, "removed"]);
+    expect(await seats()).toBe(0);
+    expect((await h.post(act(s.membershipId, "remove"), {}, tokenA)).status).toBe(409);
+  });
+
+  it("a decision on a membership whose student record is missing still answers inactive and is reported by ids", async () => {
+    const s = await requester();
+    await users().deleteOne({ _id: s.student._id });
+    const logs = captureLogs();
+    const res = await h.post(act(s.membershipId, "reject"), {}, tokenA);
+    expect(res.status).toBe(200);
+    expect(res.body.data.membership.student).toMatchObject({ fullName: "", accountStatus: "inactive" });
+    expect(logs.lines().join("\n")).toContain(`memberships.integrity.missing_student membershipId=${s.membershipId}`);
+  });
+
+  it("T-P2-17: one batch lookup of students per page: the number of queries is the same for 2 and for 14 memberships", async () => {
+    const count = async () => {
+      const ops: string[] = [];
+      mongoose.set("debug", (collection: string, method: string) => void ops.push(`${collection}.${method}`));
+      try {
+        expect((await list()).status).toBe(200);
+      } finally {
+        mongoose.set("debug", false);
+      }
+      return ops;
+    };
+    for (let i = 0; i < 2; i += 1) await requester();
+    const small = await count();
+    for (let i = 0; i < 12; i += 1) await requester();
+    const large = await count();
+    expect(large.length).toBe(small.length);
+    expect(large.filter((op) => op === "users.find")).toHaveLength(1);
+    expect(large.filter((op) => op === "users.findOne")).toEqual(small.filter((op) => op === "users.findOne")); // the session check only
   });
 });

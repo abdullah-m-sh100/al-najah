@@ -15,6 +15,7 @@ import type { MembershipsService } from "./modules/memberships/memberships.servi
 import type { TeacherApprovalService } from "./modules/admin/teacher-approval.service.js";
 import type { AdminStudentsService } from "./modules/admin/admin-students.service.js";
 import type { AdminStudentStatusService } from "./modules/admin/admin-student-status.service.js";
+import type { AuditService } from "./modules/audit/audit.service.js";
 import type { TeacherGroupsService } from "./modules/groups/teacher-groups.service.js";
 import type { AuthServices } from "./modules/auth/auth.routes.js";
 import { createApiV1Router } from "./modules/index.js";
@@ -30,6 +31,8 @@ export interface AppOptions {
   adminStudents?: AdminStudentsService;
   /** Replaces the student suspension / reactivation service (tests: a clock, an audit stand-in). */
   adminStudentStatus?: AdminStudentStatusService;
+  /** Replaces the shared audit service of the admin API (tests: a clock, a readiness gate stand-in, fault injection). */
+  adminAudit?: AuditService;
   /** Replaces the teacher groups service (tests: an injected code generator). */
   teacherGroups?: TeacherGroupsService;
   /** Replaces the per-teacher rate limiters (tests: a clock). */
@@ -112,7 +115,7 @@ export function createApp(options: AppOptions = {}): Express {
       codeLimits: groupCode,
       ...(options.memberships ? { memberships: options.memberships } : {}),
       ...(options.studentRateLimiters ? { limits: options.studentRateLimiters } : {}),
-    }, content, options.adminStudents, options.adminStudentStatus));
+    }, content, options.adminStudents, options.adminStudentStatus, options.adminAudit));
 
   app.use(notFoundHandler);
   app.use(errorHandler);

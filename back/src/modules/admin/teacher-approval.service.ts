@@ -2,6 +2,8 @@ import { Types } from "mongoose";
 
 import { env } from "../../config/env.js";
 import { AppError } from "../../utils/app-error.js";
+import { AuditInputError, AuditWriteError } from "../audit/audit.errors.js";
+import { createAuditService, type AuditService } from "../audit/audit.service.js";
 import { logger } from "../../utils/logger.js";
 import { SCHEMA_VERSION, type AccountStatus } from "../auth/auth.constants.js";
 import { systemClock, type Clock } from "../auth/clock.js";
@@ -44,6 +46,14 @@ import type { ListTeachersQuery } from "./admin-teachers.schemas.js";
  * decision is not undone, not retried, and the response is the normal success. There is no durable queue: a crash
  * between the update and the send loses that notification (documented; a transactional outbox is future work).
  *
+ * AUDIT (Sprint 4.5 P2-C, decisions D-P2-1 / O-6 / O-8). After the committed decision (and after the session revocation of a
+ * rejection), the decision is recorded as `teacher.approved` / `teacher.rejected` on a BEST-EFFORT basis: the audit block has
+ * its own error boundary and can never change the decision, its answer, its errors, the sessions or the email. Without the
+ * unique audit index the event is skipped (never written without the uniqueness guarantee) and `admin.audit.skipped` is
+ * logged; a failed write logs `admin.audit.write_failed`. Both lines hold ids and a `category` only, never the rejection
+ * reason, an email, a token or a driver message. There is no retry, no repair and no backfill: a decision made while the
+ * audit was unavailable simply has no event, and decisions made before the audit existed get none either.
+ *
  * Only Sprint 1 documents (`schemaVersion: 1`) are read or changed; legacy documents are invisible (Sprint 1 §6.5).
  */
 
@@ -68,6 +78,8 @@ export interface TeacherApprovalServiceOptions {
   mail?: MailService;
   /** Public login page linked from the approval email. Defaults to `{FRONTEND_URL}/login`. */
   loginUrl?: string;
+  /** The audit service (best effort here). The application shares one instance with the student status actions. */
+  audit?: AuditService;
 }
 
 /** Fields the admin API reads from `users`. Secrets are `select: false` on the model and are never requested. */
@@ -87,12 +99,53 @@ const profileMissing = () =>
   new AppError(409, "TEACHER_PROFILE_MISSING", "The teacher's profile is missing; no decision can be recorded");
 
 type LeanUser = AdminTeacherUserSource & { _id: Types.ObjectId };
+
+const errorName = (error: unknown): string => (error instanceof Error ? error.name : "unknown");
 type LeanProfile = AdminTeacherProfileSource & { userId: Types.ObjectId };
 
 export function createTeacherApprovalService(options: TeacherApprovalServiceOptions): TeacherApprovalService {
   const now = options.now ?? systemClock;
   const mail = options.mail ?? createMailService(env.NODE_ENV, { localOutbox: env.MAIL_LOCAL_OUTBOX });
   const loginUrl = options.loginUrl ?? buildLoginUrl(env.FRONTEND_URL);
+  const audit = options.audit ?? createAuditService({ now });
+
+  /**
+   * Best effort, after the commit: records the decision, or logs why it could not. Its boundary covers ONLY the audit calls
+   * (the decision is already stored and is never undone or retried); it never throws. The index gate answers the same `503`
+   * for a missing index and for an index inspection that failed, so the category says "unavailable", not "missing" (the gate's
+   * own `audit.index_unavailable` / `audit.readiness_failed` line tells which).
+   */
+  async function recordDecision(teacherId: Types.ObjectId, adminId: Types.ObjectId, to: TeacherDecision, stamp: Date, reason: string | null): Promise<void> {
+    const action = to === "approved" ? "teacher.approved" : "teacher.rejected";
+    const ids = `action=${action} teacherId=${teacherId.toString()} adminId=${adminId.toString()}`;
+    try {
+      await audit.ensureWritable();
+    } catch (error) {
+      const category = error instanceof AppError && error.statusCode === 503 ? "index_unavailable" : "unexpected";
+      logger.warn(`admin.audit.skipped category=${category} ${ids}${category === "unexpected" ? ` error=${errorName(error)}` : ""}`);
+      return;
+    }
+    try {
+      const result = await audit.record({
+        actorType: "admin",
+        actorId: adminId,
+        action,
+        targetType: "teacher",
+        targetId: teacherId,
+        before: { status: "pending_approval" },
+        after: { status: to },
+        reason: to === "rejected" ? reason : null,
+        meta: {},
+        dedupeKey: `${action}:${teacherId.toString()}:${stamp.getTime()}`,
+      });
+      if (result.status === "duplicate") logger.warn(`admin.audit.skipped category=duplicate ${ids}`);
+    } catch (error) {
+      if (error instanceof AppError && error.statusCode === 503) logger.warn(`admin.audit.skipped category=index_unavailable ${ids}`);
+      else if (error instanceof AuditWriteError) logger.error(`admin.audit.write_failed category=write_failed ${ids} error=${error.errorName}`);
+      else if (error instanceof AuditInputError) logger.error(`admin.audit.write_failed category=invalid_event ${ids}`);
+      else logger.error(`admin.audit.write_failed category=unexpected ${ids} error=${errorName(error)}`);
+    }
+  }
 
   /** Best effort, after the commit. Never throws; logs ids, the decision and the error class only. */
   async function notify(teacher: DecidedTeacher, decision: TeacherDecision): Promise<void> {
@@ -165,7 +218,12 @@ export function createTeacherApprovalService(options: TeacherApprovalServiceOpti
       }
     }
 
-    // 4. Notify the teacher about the decision that was actually stored (the persisted status decides which email).
+    // 4. Audit, best effort (its own error boundary; see the module comment). The stored reason, never the request's.
+    if (updated.status === "approved" || updated.status === "rejected") {
+      await recordDecision(updated._id, adminId, updated.status, at, updated.status === "rejected" ? (updated.statusReason ?? null) : null);
+    }
+
+    // 5. Notify the teacher about the decision that was actually stored (the persisted status decides which email).
     if (updated.status === "approved" || updated.status === "rejected") await notify(updated as DecidedTeacher, updated.status);
 
     return toAdminTeacherDetails(updated, profile);

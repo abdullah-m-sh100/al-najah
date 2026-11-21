@@ -1198,9 +1198,46 @@ describe("the status service source", () => {
     expect(uses[0]).toContain("statusReason: null,");
   });
 
-  it("the routes expose exactly the two POST actions, and no audit read, no student deletion and no teacher status change", () => {
+  it("the source declares exactly the two student POST actions and no DELETE, PUT or PATCH route at all", () => {
     expect(routes.match(/router\.post\("\/students\/:id\/[a-z]+"/g)).toEqual(['router.post("/students/:id/suspend"', 'router.post("/students/:id/reactivate"']);
     expect(/router\.(delete|put|patch)\(/.test(routes)).toBe(false);
-    expect(/audit-log/.test(routes)).toBe(false);
+  });
+
+  /**
+   * The routes as Express actually registered them (the AC-CSRF-09 technique of security.test.ts: walk the router stack of a
+   * built app), not as the source text reads. The admin router is the one that holds `/students/:id/suspend`.
+   */
+  it("the registered admin routes: two student POST actions, the read-only GET /audit-log (P2-C), and no audit write, no deletion, no other student write", () => {
+    interface Layer {
+      route?: { path: string; methods: Record<string, boolean> };
+      handle?: { stack?: Layer[] };
+    }
+    const app = createApp();
+    const routersOf = (stack: Layer[]): Layer[][] => stack.flatMap((layer) => (layer.handle?.stack ? [layer.handle.stack, ...routersOf(layer.handle.stack)] : []));
+    const admin = routersOf((app as unknown as { router: { stack: Layer[] } }).router.stack).find((stack) => stack.some((layer) => layer.route?.path === "/students/:id/suspend"));
+    expect(admin, "the admin router is mounted").toBeDefined();
+    const table = (admin ?? [])
+      .filter((layer) => layer.route)
+      .map((layer) => ({ path: layer.route!.path, methods: Object.keys(layer.route!.methods).filter((m) => layer.route!.methods[m]).sort() }));
+    const writes = table.filter((r) => r.methods.some((m) => m !== "get" && m !== "head"));
+
+    // 1. The student status feature: exactly the two approved POST actions, and nothing else writes a student.
+    const studentWrites = writes.filter((r) => r.path.startsWith("/students"));
+    expect(studentWrites).toEqual([
+      { path: "/students/:id/suspend", methods: ["post"] },
+      { path: "/students/:id/reactivate", methods: ["post"] },
+    ]);
+    // 2 + 3. The approved audit read exists, once, and is GET only.
+    const audit = table.filter((r) => r.path.includes("audit"));
+    expect(audit).toEqual([{ path: "/audit-log", methods: ["get"] }]);
+    // 4. No audit write of any kind (POST, PUT, PATCH, DELETE).
+    expect(writes.filter((r) => r.path.includes("audit"))).toEqual([]);
+    // 5. No deletion or anonymisation route, and no PUT / PATCH / DELETE anywhere on the admin API; the only writes are the
+    //    two student actions and the two Sprint 2 teacher decisions.
+    expect(table.filter((r) => /delet|anonymi|remove|erase|purge/i.test(r.path))).toEqual([]);
+    expect(table.filter((r) => r.methods.some((m) => ["put", "patch", "delete"].includes(m)))).toEqual([]);
+    expect(writes.map((r) => r.path).sort()).toEqual(["/students/:id/reactivate", "/students/:id/suspend", "/teachers/:id/approve", "/teachers/:id/reject"]);
+    // The directory reads stay as P1 made them.
+    expect(table.filter((r) => r.path.startsWith("/students") && r.methods.includes("get")).map((r) => r.path)).toEqual(["/students", "/students/:id", "/students/:id/memberships"]);
   });
 });

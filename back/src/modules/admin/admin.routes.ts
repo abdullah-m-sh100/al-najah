@@ -3,6 +3,8 @@ import { Router } from "express";
 import { createAdminRateLimiters, type AdminRateLimiters } from "../../middlewares/rate-limit.js";
 import { sendSuccess } from "../../utils/api-response.js";
 import { parseBody } from "../../utils/validation.js";
+import { auditListQuerySchema } from "../audit/audit.schemas.js";
+import type { AuditService } from "../audit/audit.service.js";
 import type { AuthMiddleware } from "../auth/auth.middleware.js";
 import { createAdminStudentStatusService, type AdminStudentStatusService } from "./admin-student-status.service.js";
 import { reactivateStudentSchema, suspendStudentSchema } from "./admin-student-status.schemas.js";
@@ -27,6 +29,7 @@ import type { TeacherApprovalService } from "./teacher-approval.service.js";
  * Sprint 4.5 P1 adds the READ-ONLY student directory (`GET /students`, `/students/:id`, `/students/:id/memberships`): three
  * GET routes. Sprint 4.5 P2-B adds the only two student mutations, both POST: `/students/:id/suspend` and
  * `/students/:id/reactivate` (approved <-> suspended, audited). There is no student deletion and no other student write.
+ * Sprint 4.5 P2-C adds the READ-ONLY audit log (`GET /audit-log`): there is no route that changes or removes an event.
  */
 export function createAdminRouter(
   auth: AuthMiddleware,
@@ -34,6 +37,7 @@ export function createAdminRouter(
   limits: AdminRateLimiters = createAdminRateLimiters(),
   students: AdminStudentsService = createAdminStudentsService(),
   studentStatus: AdminStudentStatusService,
+  audit: Pick<AuditService, "list">,
 ): Router {
   const router = Router();
   router.use(auth.requireAuth, auth.requireRole("admin"), auth.requireApproved);
@@ -95,6 +99,13 @@ export function createAdminRouter(
     const { reason } = parseBody(rejectTeacherSchema, req.body);
     const teacher = await teachers.reject(id, (req.auth as NonNullable<typeof req.auth>).user._id, reason);
     sendSuccess(res, { teacher }, "Teacher rejected");
+  });
+
+  // ---- Sprint 4.5 P2-C: the audit log (read only; no readiness gate: an absent log is an empty page) ----
+  router.get("/audit-log", async (req, res) => {
+    const query = parseBody(auditListQuerySchema, { ...req.query });
+    // The internal reasons are for administrators only: this admin route is the one place they are returned.
+    sendSuccess(res, await audit.list(query, { includeReason: true }));
   });
 
   return router;

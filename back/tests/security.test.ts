@@ -342,10 +342,12 @@ describe("AC-CSRF-09: GET allow-list", () => {
   // registered on BOTH the teacher (owner-scoped) and the student (approved-membership) router — hence twice.
   // Sprint 4.5 P1 (contract 04 section T, an AC-CSRF-09 update): the admin student directory - three read-only GET routes,
   // GET /admin/students, /admin/students/:id and /admin/students/:id/memberships (admin session required, no write).
+  // Sprint 4.5 P2-C (04 section T already lists it): the read-only admin audit log GET /admin/audit-log.
   const ALLOWED_GET_ROUTES = [
     "2:/",
     "2:/attachments/:id/file",
     "2:/attachments/:id/file",
+    "2:/audit-log",
     "2:/groups",
     "2:/groups/:id",
     "2:/groups/:id/lessons",

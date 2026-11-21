@@ -491,12 +491,11 @@ describe("source hygiene of the audit foundation", () => {
     for (const file of sources.filter((f) => /audit-indexes\.ts$|admin-audit-event\.model\.ts$|audit\.service\.ts$/.test(f))) expect(/expireAfterSeconds|expires\s*:/.test(text(file)), file).toBe(false);
   });
 
-  // P2-B (student status actions) wires the audit into the admin router, `modules/index.ts` and `app.ts`; everything below is
-  // still untouched: teacher approval (best-effort audit is a later, separately approved step), sessions, login, the auth
-  // middleware and the memberships service.
-  it("it is not wired into teacher approval, sessions, login, the auth middleware or the memberships service", () => {
+  // P2-B wires the audit into the admin router, `modules/index.ts` and `app.ts`; P2-C adds the best-effort teacher-decision
+  // audit (O-6). Sessions, login, the auth middleware and the memberships service still know nothing of it.
+  it("it is not wired into sessions, login, the auth middleware or the memberships service", () => {
     const read = (p: string) => readFileSync(join(BACK, "src", p), "utf8");
-    for (const file of ["modules/admin/teacher-approval.service.ts", "modules/auth/session.service.ts", "modules/auth/login.service.ts", "modules/auth/auth.middleware.ts", "modules/memberships/memberships.service.ts"]) {
+    for (const file of ["modules/auth/session.service.ts", "modules/auth/login.service.ts", "modules/auth/auth.middleware.ts", "modules/memberships/memberships.service.ts", "modules/memberships/membership.mapper.ts"]) {
       expect(/audit/i.test(read(file)), file).toBe(false);
     }
   });

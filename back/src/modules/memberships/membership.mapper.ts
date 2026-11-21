@@ -37,9 +37,27 @@ export interface TeacherMembershipDto {
   statusChangedAt: string;
   rejectionReason: string | null;
   removedBy: MembershipRemover | null;
-  /** OD-S3-04: name and masked email only. */
-  student: { fullName: string; maskedEmail: string };
+  /**
+   * OD-S3-04: name and masked email only; P2 (04 section R, R-44) adds `accountStatus`: `active` for an approved student account,
+   * `inactive` for anything else (suspended, rejected, any other status, or a student record that cannot be found). Never the
+   * real status, a reason, a date or who changed it.
+   */
+  student: { fullName: string; maskedEmail: string; accountStatus: StudentAccountStatus };
 }
+
+/** What a teacher may know about a student's account (R-44): nothing more than active or not. */
+export type StudentAccountStatus = "active" | "inactive";
+
+/** The student fields a teacher view is built from. `status` is read only to derive `accountStatus`; it is never returned. */
+export interface TeacherStudentSource {
+  fullName: string;
+  email: string;
+  status?: string | null;
+}
+
+/** `active` only for an approved account; a missing record (`null`) or any other status is `inactive`. */
+export const accountStatusOf = (student: TeacherStudentSource | null): StudentAccountStatus =>
+  student !== null && student.status === "approved" ? "active" : "inactive";
 
 /** When a rejected or voluntarily-left membership may be requested again; `null` when it never (or not yet) can. */
 export function reapplyAvailableAt(source: Pick<MembershipSource, "status" | "removedBy" | "statusChangedAt">): Date | null {
@@ -61,7 +79,8 @@ export function toStudentMembership(source: MembershipSource, group: { _id: { to
   };
 }
 
-export function toTeacherMembership(source: MembershipSource, student: { fullName: string; email: string }): TeacherMembershipDto {
+/** `student` is `null` when the student record cannot be found: the teacher sees an empty name and `inactive`, nothing else. */
+export function toTeacherMembership(source: MembershipSource, student: TeacherStudentSource | null): TeacherMembershipDto {
   return {
     id: source._id.toString(),
     status: source.status,
@@ -69,6 +88,10 @@ export function toTeacherMembership(source: MembershipSource, student: { fullNam
     statusChangedAt: source.statusChangedAt.toISOString(),
     rejectionReason: source.status === "rejected" ? (source.rejectionReason ?? null) : null,
     removedBy: source.status === "removed" ? (source.removedBy ?? null) : null,
-    student: { fullName: student.fullName, maskedEmail: maskEmail(student.email) },
+    student: {
+      fullName: student?.fullName ?? "",
+      maskedEmail: maskEmail(student?.email ?? ""),
+      accountStatus: accountStatusOf(student),
+    },
   };
 }
