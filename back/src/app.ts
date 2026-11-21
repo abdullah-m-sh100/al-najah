@@ -14,6 +14,7 @@ import type { AdminRateLimiters, StudentRateLimiters, TeacherGroupRateLimiters }
 import type { MembershipsService } from "./modules/memberships/memberships.service.js";
 import type { TeacherApprovalService } from "./modules/admin/teacher-approval.service.js";
 import type { AdminStudentsService } from "./modules/admin/admin-students.service.js";
+import type { AdminStudentStatusService } from "./modules/admin/admin-student-status.service.js";
 import type { TeacherGroupsService } from "./modules/groups/teacher-groups.service.js";
 import type { AuthServices } from "./modules/auth/auth.routes.js";
 import { createApiV1Router } from "./modules/index.js";
@@ -27,6 +28,8 @@ export interface AppOptions {
   adminRateLimiters?: AdminRateLimiters;
   /** Replaces the admin student directory service (tests: a readiness guard stand-in). */
   adminStudents?: AdminStudentsService;
+  /** Replaces the student suspension / reactivation service (tests: a clock, an audit stand-in). */
+  adminStudentStatus?: AdminStudentStatusService;
   /** Replaces the teacher groups service (tests: an injected code generator). */
   teacherGroups?: TeacherGroupsService;
   /** Replaces the per-teacher rate limiters (tests: a clock). */
@@ -109,7 +112,7 @@ export function createApp(options: AppOptions = {}): Express {
       codeLimits: groupCode,
       ...(options.memberships ? { memberships: options.memberships } : {}),
       ...(options.studentRateLimiters ? { limits: options.studentRateLimiters } : {}),
-    }, content, options.adminStudents));
+    }, content, options.adminStudents, options.adminStudentStatus));
 
   app.use(notFoundHandler);
   app.use(errorHandler);

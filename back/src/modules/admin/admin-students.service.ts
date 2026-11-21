@@ -64,6 +64,11 @@ export interface StudentMembershipsResult {
 export interface AdminStudentsService {
   list(query: ListStudentsQuery): Promise<StudentListResult>;
   get(studentId: string): Promise<{ student: AdminStudentDetailsDto }>;
+  /**
+   * The summary row of ONE student (the same fields and the same single aggregation as a list row), or `null` when the id is
+   * not a student. Used by the status actions (P2-B) to answer with the student as it is after the change.
+   */
+  summary(studentId: string): Promise<AdminStudentSummaryDto | null>;
   memberships(studentId: string, query: StudentMembershipsQuery): Promise<StudentMembershipsResult>;
 }
 
@@ -185,6 +190,13 @@ export function createAdminStudentsService(options: AdminStudentsServiceOptions 
         }),
         pagination: pagination(page, pageSize, total),
       };
+    },
+
+    async summary(studentId) {
+      const student = await findStudent(studentId);
+      if (!student) return null;
+      const row = (await countsFor([student._id])).get(idKey(student._id));
+      return toAdminStudentSummary(student, row?.counts ?? emptyMembershipCounts(), row?.teachers ?? { teachersCount: 0, currentTeachersCount: 0 });
     },
 
     async get(studentId) {

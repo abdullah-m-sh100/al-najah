@@ -296,10 +296,12 @@ describe("source hygiene of the read-only directory", () => {
     }
   });
 
-  it("the student routes are GET only and use no state-changing verb", () => {
+  it("the directory routes are GET only and use no state-changing verb (P2-B adds its two POST actions in their own block)", () => {
     const routes = read("modules/admin/admin.routes.ts");
-    const student = routes.slice(routes.indexOf("Sprint 4.5 P1: the student directory"), routes.indexOf('router.post("/teachers/:id/approve"'));
-    expect(student.match(/router\.(get|post|put|patch|delete)\(/g)).toEqual(["router.get(", "router.get(", "router.get("]);
+    const directory = routes.slice(routes.indexOf("Sprint 4.5 P1: the student directory"), routes.indexOf("Sprint 4.5 P2-B: student suspension"));
+    expect(directory.match(/router\.(get|post|put|patch|delete)\(/g)).toEqual(["router.get(", "router.get(", "router.get("]);
+    const status = routes.slice(routes.indexOf("Sprint 4.5 P2-B: student suspension"), routes.indexOf('router.post("/teachers/:id/approve"'));
+    expect(status.match(/router\.(get|post|put|patch|delete)\(/g)).toEqual(["router.post(", "router.post("]);
   });
 
   it("the backend source of the feature holds no Arabic letters (AC-LANG-05)", () => {

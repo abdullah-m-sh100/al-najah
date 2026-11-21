@@ -202,10 +202,12 @@ describe.skipIf(!reachable)("Sprint 4.5 P1 - Admin Student directory on alnajah_
       expect(a.body).toEqual(b.body);
     });
 
-    it("offers no mutation: every write verb on the student paths is refused or unknown, and the data is unchanged", async () => {
+    // P2-B (Sprint 4.5) adds exactly two student mutations, `suspend` and `reactivate` (tested in admin-student-status.test.ts); every
+    // other write verb on the student paths, and any deletion, is still unknown.
+    it("offers no other mutation: every other write verb on the student paths is unknown, and the data is unchanged", async () => {
       const s = await student();
       const before = JSON.stringify(await usersRaw().find({}).sort({ _id: 1 }).toArray());
-      for (const path of [BASE, `${BASE}/${s._id}`, `${BASE}/${s._id}/suspend`, `${BASE}/${s._id}/reactivate`, `${BASE}/${s._id}/delete`, `${BASE}/${s._id}/memberships`]) {
+      for (const path of [BASE, `${BASE}/${s._id}`, `${BASE}/${s._id}/delete`, `${BASE}/${s._id}/remove`, `${BASE}/${s._id}/status`, `${BASE}/${s._id}/memberships`]) {
         const res = await asAdmin().post(path, {});
         expect(res.status, path).toBe(404);
         expect(res.body.error.code).toBe("NOT_FOUND");

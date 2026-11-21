@@ -491,11 +491,13 @@ describe("source hygiene of the audit foundation", () => {
     for (const file of sources.filter((f) => /audit-indexes\.ts$|admin-audit-event\.model\.ts$|audit\.service\.ts$/.test(f))) expect(/expireAfterSeconds|expires\s*:/.test(text(file)), file).toBe(false);
   });
 
-  it("nothing of it is exposed or wired yet: no route, no module wiring, no teacher approval or status route change", () => {
+  // P2-B (student status actions) wires the audit into the admin router, `modules/index.ts` and `app.ts`; everything below is
+  // still untouched: teacher approval (best-effort audit is a later, separately approved step), sessions, login, the auth
+  // middleware and the memberships service.
+  it("it is not wired into teacher approval, sessions, login, the auth middleware or the memberships service", () => {
     const read = (p: string) => readFileSync(join(BACK, "src", p), "utf8");
-    for (const file of ["modules/index.ts", "app.ts", "modules/admin/admin.routes.ts", "modules/admin/teacher-approval.service.ts", "modules/auth/session.service.ts", "modules/auth/login.service.ts", "modules/auth/auth.middleware.ts", "modules/memberships/memberships.service.ts"]) {
+    for (const file of ["modules/admin/teacher-approval.service.ts", "modules/auth/session.service.ts", "modules/auth/login.service.ts", "modules/auth/auth.middleware.ts", "modules/memberships/memberships.service.ts"]) {
       expect(/audit/i.test(read(file)), file).toBe(false);
     }
-    expect(/suspend|reactivate/i.test(read("modules/admin/admin.routes.ts"))).toBe(false);
   });
 });

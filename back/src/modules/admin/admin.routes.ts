@@ -4,6 +4,8 @@ import { createAdminRateLimiters, type AdminRateLimiters } from "../../middlewar
 import { sendSuccess } from "../../utils/api-response.js";
 import { parseBody } from "../../utils/validation.js";
 import type { AuthMiddleware } from "../auth/auth.middleware.js";
+import { createAdminStudentStatusService, type AdminStudentStatusService } from "./admin-student-status.service.js";
+import { reactivateStudentSchema, suspendStudentSchema } from "./admin-student-status.schemas.js";
 import { createAdminStudentsService, type AdminStudentsService } from "./admin-students.service.js";
 import { listStudentsQuerySchema, studentIdParamsSchema, studentMembershipsQuerySchema } from "./admin-students.schemas.js";
 import {
@@ -23,13 +25,15 @@ import type { TeacherApprovalService } from "./teacher-approval.service.js";
  * that changes anything, and a GET on an action path is `404 NOT_FOUND`.
  *
  * Sprint 4.5 P1 adds the READ-ONLY student directory (`GET /students`, `/students/:id`, `/students/:id/memberships`): three
- * GET routes, no student mutation exists in this router.
+ * GET routes. Sprint 4.5 P2-B adds the only two student mutations, both POST: `/students/:id/suspend` and
+ * `/students/:id/reactivate` (approved <-> suspended, audited). There is no student deletion and no other student write.
  */
 export function createAdminRouter(
   auth: AuthMiddleware,
   teachers: TeacherApprovalService,
   limits: AdminRateLimiters = createAdminRateLimiters(),
   students: AdminStudentsService = createAdminStudentsService(),
+  studentStatus: AdminStudentStatusService,
 ): Router {
   const router = Router();
   router.use(auth.requireAuth, auth.requireRole("admin"), auth.requireApproved);
@@ -62,6 +66,21 @@ export function createAdminRouter(
     const { id } = parseBody(studentIdParamsSchema, { id: req.params.id });
     const query = parseBody(studentMembershipsQuerySchema, { ...req.query });
     sendSuccess(res, await students.memberships(id, query));
+  });
+
+  // ---- Sprint 4.5 P2-B: student suspension and reactivation (POST only; the shared admin write budget applies) ----
+  router.post("/students/:id/suspend", async (req, res) => {
+    const { id } = parseBody(studentIdParamsSchema, { id: req.params.id });
+    const { reason } = parseBody(suspendStudentSchema, req.body);
+    const result = await studentStatus.suspend(id, (req.auth as NonNullable<typeof req.auth>).user._id, reason);
+    sendSuccess(res, result, "Student suspended");
+  });
+
+  router.post("/students/:id/reactivate", async (req, res) => {
+    const { id } = parseBody(studentIdParamsSchema, { id: req.params.id });
+    const { reason } = parseBody(reactivateStudentSchema, req.body);
+    const result = await studentStatus.reactivate(id, (req.auth as NonNullable<typeof req.auth>).user._id, reason ?? null);
+    sendSuccess(res, result, "Student reactivated");
   });
 
   router.post("/teachers/:id/approve", async (req, res) => {
