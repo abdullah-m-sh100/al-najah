@@ -1,9 +1,21 @@
 import { apiRequest } from "@/lib/api-client";
 
-import { studentApiPath, studentListApiPath, studentMembershipsApiPath, type MembershipFilter, type StudentListQuery } from "./students";
+import {
+  studentApiPath,
+  studentAuditApiPath,
+  studentListApiPath,
+  studentMembershipsApiPath,
+  type MembershipFilter,
+  type StudentListQuery,
+} from "./students";
 import { listApiPath, summaryApiPath, teacherApiPath, type ListQuery } from "./teachers";
 import type {
+  AuditLogResponse,
+  ReactivateStudentRequest,
+  ReactivateStudentResponse,
   RejectTeacherRequest,
+  SuspendStudentRequest,
+  SuspendStudentResponse,
   StudentListResponse,
   StudentMembershipsResponse,
   StudentResponse,
@@ -39,7 +51,6 @@ export const rejectTeacher = (id: string, reason: string | null) => {
 };
 
 // ----------------------------------------------------------------- Sprint 4.5 P1: the student directory (read only)
-// Three GETs. There is no student mutation in the API at this stage, and none is offered by the UI.
 
 export const listStudents = (query: StudentListQuery, signal?: AbortSignal) =>
   apiRequest<StudentListResponse>(studentListApiPath(query), signal ? { signal } : {});
@@ -49,3 +60,22 @@ export const getStudent = (id: string, signal?: AbortSignal) =>
 
 export const listStudentMemberships = (id: string, filter: MembershipFilter, page: number, signal?: AbortSignal) =>
   apiRequest<StudentMembershipsResponse>(studentMembershipsApiPath(id, filter, page), signal ? { signal } : {});
+
+// ----------------------------------------------------------------- Sprint 4.5 P2: the two student status actions
+// The only two student writes (P2 contract §13.1, §13.2). Never retried automatically; the status, the actor and the time are
+// decided by the server. There is no student deletion.
+
+export const suspendStudent = (id: string, reason: string) => {
+  const body: SuspendStudentRequest = { reason };
+  return apiRequest<SuspendStudentResponse>(`${studentApiPath(id)}/suspend`, { method: "POST", body });
+};
+
+/** `note: null` = no note: the field is left out (`{}`). */
+export const reactivateStudent = (id: string, note: string | null) => {
+  const body: ReactivateStudentRequest = note === null ? {} : { reason: note };
+  return apiRequest<ReactivateStudentResponse>(`${studentApiPath(id)}/reactivate`, { method: "POST", body });
+};
+
+/** The account history of ONE student (`GET /admin/audit-log?targetType=student&targetId=…`, read only). */
+export const listStudentAuditEvents = (id: string, page: number, signal?: AbortSignal) =>
+  apiRequest<AuditLogResponse>(studentAuditApiPath(id, page), signal ? { signal } : {});

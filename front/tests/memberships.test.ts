@@ -165,3 +165,35 @@ describe("Arabic only", () => {
     assert.doesNotMatch(JSON.stringify(MEMBERSHIP_COPY.teacher), /أُرسل.*بريد|وصل.*بريد|تم إرسال/);
   });
 });
+
+// ==================================================================================================================== P2
+import { readFileSync as readSource } from "node:fs";
+import { join as joinPath } from "node:path";
+
+describe("P2 - the teacher sees only whether a student's account is active (04 §R, R-44, P2 §14.2)", () => {
+  const view = readSource(joinPath(import.meta.dirname, "..", "src", "features", "memberships", "components", "group-students-view.tsx"), "utf8");
+  const types = readSource(joinPath(import.meta.dirname, "..", "src", "features", "memberships", "types.ts"), "utf8");
+
+  it("the DTO type carries accountStatus active | inactive and nothing about the real status", () => {
+    assert.match(types, /export type StudentAccountStatus = "active" \| "inactive";/);
+    assert.match(types, /student: \{ fullName: string; maskedEmail: string; accountStatus: StudentAccountStatus \}/);
+    assert.doesNotMatch(types, /statusReason|suspended|statusChangedBy/);
+  });
+
+  it("«غير نشط» with an icon and an accessible name, only for an inactive account; an active student has no tag", () => {
+    assert.equal(MEMBERSHIP_COPY.teacher.inactiveAccount, "غير نشط");
+    assert.equal(MEMBERSHIP_COPY.teacher.inactiveAccountLabel, "حساب الطالب غير نشط");
+    assert.match(view, /if \(status !== "inactive"\) return null;/);
+    assert.match(view, /aria-label=\{T\.inactiveAccountLabel\}/);
+    assert.match(view, /<CircleOff aria-hidden="true"/);
+    assert.match(view, /<InactiveAccountTag status=\{membership\.student\.accountStatus\} \/>/);
+  });
+
+  it("no reason, date, real status or admin hint reaches the teacher view, and the decision buttons are unchanged", () => {
+    const tag = view.slice(view.indexOf("function InactiveAccountTag"), view.indexOf("function MembershipCard"));
+    assert.doesNotMatch(tag, /suspend|reason|statusChangedAt|admin|onClick|disabled/i);
+    assert.doesNotMatch(view, /accountStatus\s*===\s*"inactive"\s*&&\s*disabled|suspendStudent|reactivateStudent/);
+    assert.match(view, /approveMembership\(action\.membership\.id\)/);
+    assert.match(view, /removeMembership\(action\.membership\.id\)/);
+  });
+});

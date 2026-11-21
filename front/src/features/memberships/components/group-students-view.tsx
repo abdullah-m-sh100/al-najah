@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, ChevronLeft, ChevronRight, Inbox, RefreshCw } from "lucide-react";
+import { ArrowRight, ChevronLeft, ChevronRight, CircleOff, Inbox, RefreshCw } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
@@ -293,6 +293,25 @@ export function GroupStudentsView() {
   );
 }
 
+/**
+ * P2 §14.2 / R-44: «غير نشط» with an icon (never colour alone) next to the student's name when the account is not active,
+ * named «حساب الطالب غير نشط» for assistive technology. Nothing else: no reason, no date, no hint of a suspension, and no
+ * change to the decision buttons. An active student has no tag.
+ */
+function InactiveAccountTag({ status }: { status: TeacherMembership["student"]["accountStatus"] }) {
+  if (status !== "inactive") return null;
+  return (
+    <span
+      role="img"
+      aria-label={T.inactiveAccountLabel}
+      className="inline-flex min-h-7 items-center gap-1 rounded-full border border-border bg-background px-2.5 text-xs font-bold whitespace-nowrap text-muted"
+    >
+      <CircleOff aria-hidden="true" className="size-3.5" />
+      <span aria-hidden="true">{T.inactiveAccount}</span>
+    </span>
+  );
+}
+
 function MembershipCard({
   membership,
   disabled,
@@ -307,7 +326,10 @@ function MembershipCard({
   return (
     <Card className="flex h-full flex-col gap-3 rounded-panel p-5 shadow-soft">
       <div className="flex flex-wrap items-start justify-between gap-2">
-        <h2 className="min-w-0 text-lg font-extrabold break-words text-foreground">{membership.student.fullName}</h2>
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <h2 className="min-w-0 text-lg font-extrabold break-words text-foreground">{membership.student.fullName}</h2>
+          <InactiveAccountTag status={membership.student.accountStatus} />
+        </div>
         <MembershipStatusBadge status={membership.status} />
       </div>
       <dl className="grid gap-2 text-sm">

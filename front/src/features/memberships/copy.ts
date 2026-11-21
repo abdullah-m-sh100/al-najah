@@ -139,6 +139,9 @@ export const MEMBERSHIP_COPY = {
     full: "اكتمل عدد الطلاب المقبولين في هذه المجموعة. لقبول طالب جديد يجب أن يغادر أحد الطلاب أو تزيله أولًا.",
     capacityReached: "اكتمل عدد الطلاب المقبولين في المجموعة قبل تنفيذ القبول، وحُدّثت القائمة.",
     email: "البريد الإلكتروني",
+    /** P2 §14.2: shown ONLY for an inactive account, as text and icon; an active student has no tag. */
+    inactiveAccount: "غير نشط",
+    inactiveAccountLabel: "حساب الطالب غير نشط",
     emailNote: "يظهر البريد مخفيًا جزئيًا لحماية خصوصية الطالب.",
     requestedAt: "تاريخ الطلب",
     decidedAt: "تاريخ القرار",

@@ -22,11 +22,13 @@ import {
   type MembershipFilter,
   type StudentFailureKind,
 } from "../students";
-import { MEMBERSHIP_FILTER_LABELS, STUDENT_COPY, membershipSummaryText } from "../students-copy";
+import { MEMBERSHIP_FILTER_LABELS, STUDENT_COPY, STUDENT_STATUS_COPY, membershipSummaryText } from "../students-copy";
 import { formatDate, formatDateTime } from "../teachers";
 import type { AdminStudentDetails, AdminStudentMembership, StudentMembershipsResponse } from "../types";
 import { adminErrorMessage } from "./error-message";
 import { MembershipStatusBadge, StudentStatusBadge } from "./status-badge";
+import { StudentAuditTimeline } from "./student-audit-timeline";
+import { StudentStatusAction, type StatusNotice } from "./student-status-dialogs";
 
 const C = STUDENT_COPY.details;
 
@@ -42,9 +44,10 @@ type LoadedMemberships = { key: string } & (
 
 /**
  * `/admin/students/details?id=<id>` — one student (contract 04 §M, 08 §3.2): identity, the teachers, subjects and groups
- * they are linked to, and every membership with its status. READ ONLY: this stage has no suspension, reactivation or
- * deletion, and the page offers none (the «delete account» section is a disabled notice that sends nothing). A stale
- * answer is never shown: each answer carries the key of the request that produced it. Must be rendered inside `<Suspense>`.
+ * they are linked to, every membership with its status, and (Sprint 4.5 P2) the two status actions in the header and the
+ * account history. Nothing is optimistic: after an action the student and the history are read again from the server.
+ * Deletion stays deferred (the «delete account» section is a disabled notice that sends nothing). A stale answer is never
+ * shown: each answer carries the key of the request that produced it. Must be rendered inside `<Suspense>`.
  */
 export function StudentDetailsView() {
   const search = useSearchParams();
@@ -77,6 +80,19 @@ export function StudentDetailsView() {
       ? loaded
       : null
     : { key: requestKey, kind: "error", failure: "not_found", message: "" };
+  // While the student is read again after an action, keep showing the last record (actions disabled) instead of a spinner.
+  const shown = current ?? (validId && loaded?.kind === "ready" && loaded.student.id === id ? loaded : null);
+  const refreshing = current === null && shown !== null;
+
+  const [notice, setNotice] = useState<StatusNotice | null>(null);
+  const [version, setVersion] = useState(0);
+  const settled = (next: StatusNotice, reload: boolean) => {
+    setNotice(next);
+    if (reload) {
+      setReloads((n) => n + 1);
+      setVersion((n) => n + 1);
+    }
+  };
 
   return (
     <div className="mx-auto w-full max-w-5xl space-y-6">
@@ -85,14 +101,23 @@ export function StudentDetailsView() {
         {C.back}
       </ButtonLink>
 
-      {current === null && (
+      {/* The outcome of a status action, announced politely. */}
+      <div aria-live="polite" aria-atomic="true">
+        {notice && (
+          <Alert variant={notice.variant} role="status">
+            {notice.text}
+          </Alert>
+        )}
+      </div>
+
+      {shown === null && (
         <div className="flex justify-center py-16">
           <Spinner size="lg" label={C.loading} />
         </div>
       )}
 
-      {current?.kind === "error" &&
-        (current.failure === "not_found" ? (
+      {shown?.kind === "error" &&
+        (shown.failure === "not_found" ? (
           <Card className="space-y-3 rounded-panel shadow-soft">
             <h1 className="text-xl font-extrabold text-foreground">{C.notFoundTitle}</h1>
             <p className="text-muted">{C.notFoundBody}</p>
@@ -102,8 +127,8 @@ export function StudentDetailsView() {
           </Card>
         ) : (
           <Alert variant="danger" title={STUDENT_COPY.errors.loadFailed}>
-            <p>{current.message}</p>
-            {offersStudentRetry(current.failure) && (
+            <p>{shown.message}</p>
+            {offersStudentRetry(shown.failure) && (
               <Button variant="outline" size="sm" className="mt-3 min-h-11" onClick={() => setReloads((n) => n + 1)}>
                 {STUDENT_COPY.errors.retry}
               </Button>
@@ -111,7 +136,7 @@ export function StudentDetailsView() {
           </Alert>
         ))}
 
-      {current?.kind === "ready" && <StudentRecord student={current.student} />}
+      {shown?.kind === "ready" && <StudentRecord student={shown.student} busy={refreshing} version={version} onSettled={settled} />}
     </div>
   );
 }
@@ -125,7 +150,17 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-function StudentRecord({ student }: { student: AdminStudentDetails }) {
+function StudentRecord({
+  student,
+  busy,
+  version,
+  onSettled,
+}: {
+  student: AdminStudentDetails;
+  busy: boolean;
+  version: number;
+  onSettled: (notice: StatusNotice, reload: boolean) => void;
+}) {
   const { relations, profile } = student;
   const summary = nonZeroMemberships(student.membershipsByStatus);
   return (
@@ -133,6 +168,9 @@ function StudentRecord({ student }: { student: AdminStudentDetails }) {
       <header className="flex flex-wrap items-center gap-3">
         <h1 tabIndex={-1} className="text-2xl font-extrabold text-foreground outline-none sm:text-[1.75rem]">{student.fullName}</h1>
         <StudentStatusBadge status={student.status} />
+        <div className="ms-auto flex flex-wrap gap-3" role="group" aria-label={STUDENT_STATUS_COPY.actionsLabel}>
+          <StudentStatusAction student={student} disabled={busy} onSettled={onSettled} />
+        </div>
       </header>
 
       <Card className="space-y-4 rounded-panel shadow-soft">
@@ -248,6 +286,8 @@ function StudentRecord({ student }: { student: AdminStudentDetails }) {
       </Card>
 
       <MembershipsSection studentId={student.id} total={totalMemberships(student.membershipsByStatus)} />
+
+      <StudentAuditTimeline key={version} studentId={student.id} version={version} />
 
       <Card className="space-y-3 rounded-panel shadow-soft" aria-labelledby="student-delete-heading">
         <h2 id="student-delete-heading" className="text-lg font-extrabold text-foreground">{C.deleteSection}</h2>

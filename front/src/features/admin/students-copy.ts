@@ -168,3 +168,80 @@ export const STUDENT_COPY = {
 export function membershipSummaryText(parts: ReadonlyArray<{ status: StudentMembershipStatus; count: number }>): string {
   return parts.length === 0 ? STUDENT_COPY.list.noMemberships : parts.map((part) => `${MEMBERSHIP_STATUS_LABELS[part.status]} ${part.count}`).join(" · ");
 }
+
+// ----------------------------------------------------------------- Sprint 4.5 P2: status actions and the account history
+// Wording fixed by the P2 contract §14.1 and 08 §3.2. The reason is internal to administrators: the teacher sees «غير نشط»
+// only, and the student never sees it.
+
+export const STUDENT_STATUS_COPY = {
+  actionsLabel: "إجراءات حالة الحساب",
+  suspend: {
+    button: "إيقاف الحساب",
+    title: "إيقاف حساب الطالب",
+    /** The exact approved text (08 §3.2, P2 §14.1). */
+    body: "سيُمنع الطالب من الدخول وتُلغى جلساته. تبقى عضويته ومقاعده وسجله التعليمي كما هي. لن يرى المعلم سبب الإيقاف، بل حالة محايدة «غير نشط».",
+    subject: (name: string) => `الطالب: ${name}`,
+    reasonLabel: "سبب الإيقاف (إلزامي)",
+    reasonHint: "سبب داخلي للإدارة فقط، بالعربية، من حرف إلى 500 حرف. لا يظهر للطالب ولا للمعلم.",
+    confirm: "إيقاف الحساب",
+    submitting: "جارٍ الإيقاف…",
+    success: (name: string) => `تم إيقاف حساب ${name}.`,
+    sessionsRevoked: (n: number) =>
+      n === 0 ? "لم تكن للطالب جلسات نشطة." : n === 1 ? "أُلغيت جلسة نشطة واحدة." : n === 2 ? "أُلغيت جلستان نشطتان." : `أُلغيت ${n} جلسات نشطة.`,
+    sessionsUnknown: "تعذّر التأكد من إلغاء الجلسات، لكن الطالب ممنوع من الدخول بحالة حسابه.",
+  },
+  reactivate: {
+    button: "إعادة التفعيل",
+    title: "إعادة تفعيل حساب الطالب",
+    /** Both approved statements (08 §3.2, P2 §14.1). */
+    body: "يسجّل الطالب دخوله من جديد، ولا تُستعاد جلساته السابقة. لا تُستعاد عضوية أُزيلت أو رُفضت سابقًا.",
+    subject: (name: string) => `الطالب: ${name}`,
+    noteLabel: "ملاحظة (اختيارية)",
+    noteHint: "ملاحظة داخلية للإدارة فقط، بالعربية، حتى 500 حرف. يمكن تركها فارغة.",
+    confirm: "إعادة التفعيل",
+    submitting: "جارٍ إعادة التفعيل…",
+    success: (name: string) => `تمت إعادة تفعيل حساب ${name}.`,
+  },
+  counter: (n: number, max: number) => `${n} / ${max}`,
+  reasonErrors: {
+    required: "اكتب سبب الإيقاف.",
+    too_long: "النص طويل (500 حرف كحد أقصى).",
+    invalid_format: "اكتب النص بالعربية، دون رموز تحكّم.",
+  },
+  errors: {
+    conflict: "تغيّرت حالة حساب الطالب قبل تنفيذ الإجراء. تُعرض الآن حالته الحالية.",
+    unavailable: "سجل التدقيق غير متاح حاليًا، لذلك لم يُنفَّذ الإجراء. حاول لاحقًا.",
+    ambiguous: "تعذّر التأكد من تنفيذ الطلب، حدّث الصفحة.",
+    notFound: "لم يعد هذا الطالب متاحًا.",
+  },
+} as const;
+
+/** Arabic names of the audit actions (P2 §14.1); any other action is «إجراء إداري». */
+export const AUDIT_ACTION_LABELS: Record<string, string> = {
+  "student.suspended": "إيقاف الطالب",
+  "student.reactivated": "إعادة تفعيل الطالب",
+  "teacher.approved": "اعتماد المعلم",
+  "teacher.rejected": "رفض المعلم",
+};
+
+export const auditActionLabel = (action: string): string => AUDIT_ACTION_LABELS[action] ?? "إجراء إداري";
+
+export const AUDIT_COPY = {
+  section: "سجل الحساب",
+  hint: "أحداث إدارية مسجّلة لهذا الحساب، الأحدث أولًا. للاطلاع الإداري فقط.",
+  loading: "جارٍ تحميل سجل الحساب",
+  empty: "لا توجد أحداث مسجّلة لهذا الحساب بعد.",
+  caption: "سجل أحداث حساب الطالب",
+  actor: "بواسطة",
+  actorUnavailable: "حساب مسؤول غير متاح",
+  systemActor: "النظام",
+  transition: "الانتقال",
+  at: "التوقيت",
+  showReason: "عرض السبب",
+  noReason: "دون سبب مسجَّل",
+  reasonLabel: "السبب",
+  repairReasonLabel: "سبب مُقدَّم عند إصلاح السجل — غير مؤكَّد كالسبب الأصلي",
+  repairedNote: "سُجّل هذا الحدث لاحقًا عند إصلاح السجل.",
+  unknownStatus: "—",
+  arrow: "←",
+} as const;

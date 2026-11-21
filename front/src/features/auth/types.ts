@@ -183,6 +183,8 @@ export const API_ERROR_CODES = [
   // Sprint 2 teacher-approval contract §5 (admin decisions).
   "TEACHER_STATUS_CONFLICT",
   "TEACHER_PROFILE_MISSING",
+  // Sprint 4.5 P2 (contract 04 §U): a student status action that the current status does not allow.
+  "STUDENT_STATUS_CONFLICT",
   // Sprint 3 groups contract §I (G-D-04): a required index is not ready yet.
   "SERVICE_UNAVAILABLE",
   // Sprint 3 contract §P.5 (students and memberships).
@@ -232,6 +234,11 @@ export interface TeacherStatusConflictDetails {
   status: AccountStatus;
 }
 
+/** `details` of `409 STUDENT_STATUS_CONFLICT`: the student's account status as it is now (P2 contract §13.1). */
+export interface StudentStatusConflictDetails {
+  status: AccountStatus;
+}
+
 /** `details` of `403 STUDENT_REGISTRATION_UNAVAILABLE`. */
 export interface RegistrationUnavailableDetails {
   reason: "disabled" | "age_not_supported";
@@ -257,6 +264,7 @@ export interface ApiError {
     | RateLimitedDetails
     | NotApprovedDetails
     | TeacherStatusConflictDetails
+    | StudentStatusConflictDetails
     | RegistrationUnavailableDetails
     | MembershipConflictDetails
     | ReapplicationDetails;

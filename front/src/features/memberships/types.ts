@@ -19,7 +19,13 @@ export interface StudentMembership {
   group: { id: string; name: string };
 }
 
-/** The owning teacher's view (OD-S3-04: name and masked email only). */
+/**
+ * What a teacher may know about a student's ACCOUNT (Sprint 4.5 P2, 04 §R, R-44): active or not, nothing more. `inactive`
+ * covers every non-approved account and a missing record alike: never the real status, a reason, a date or who changed it.
+ */
+export type StudentAccountStatus = "active" | "inactive";
+
+/** The owning teacher's view (OD-S3-04: name and masked email only; P2 adds `accountStatus`). */
 export interface TeacherMembership {
   id: string;
   status: MembershipStatus;
@@ -27,7 +33,7 @@ export interface TeacherMembership {
   statusChangedAt: string;
   rejectionReason: string | null;
   removedBy: MembershipRemover | null;
-  student: { fullName: string; maskedEmail: string };
+  student: { fullName: string; maskedEmail: string; accountStatus: StudentAccountStatus };
 }
 
 export interface MembershipsPagination {

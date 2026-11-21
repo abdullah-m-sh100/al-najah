@@ -370,7 +370,8 @@ try {
   check("membership status filter (aria-pressed): «معلّق» → 1 row", (await js(`document.querySelectorAll('table tbody tr').length`)) === 1 && (await js(`document.querySelector('main button[aria-pressed=true]').textContent.trim()`)) === "معلّق");
   await clickText("main button[aria-pressed]", "الكل");
   await waitFor("document.querySelectorAll('table tbody tr').length === 3");
-  check("the delete section is explicitly deferred: disabled button + «غير متاح — قيد قرار السياسة», and NO write button anywhere", (await has("غير متاح — قيد قرار السياسة")) && !!(await js(`[...document.querySelectorAll('main button')].some((b) => b.textContent.includes('حذف الحساب') && b.disabled)`)) && !(await js(`[...document.querySelectorAll('main button')].some((b) => /إيقاف|تفعيل|اعتماد|رفض|حذف نهائي/.test(b.textContent) && !b.disabled)`)));
+  // P2 adds exactly ONE enabled account action per status (here «إيقاف الحساب» for an active student); deletion stays deferred.
+  check("the delete section is explicitly deferred (disabled + «غير متاح — قيد قرار السياسة»); the only enabled account action is the P2 «إيقاف الحساب»", (await has("غير متاح — قيد قرار السياسة")) && !!(await js(`[...document.querySelectorAll('main button')].some((b) => b.textContent.includes('حذف الحساب') && b.disabled)`)) && JSON.stringify(await js(`[...document.querySelectorAll('main button')].filter((b) => /إيقاف|تفعيل|اعتماد|رفض|حذف/.test(b.textContent) && !b.disabled && !b.closest('dialog')).map((b) => b.textContent.trim())`)) === JSON.stringify(["إيقاف الحساب"]));
   check("a link to the teacher's existing page is offered", !!(await js(`[...document.querySelectorAll('main a')].some((a) => a.getAttribute('href')?.startsWith('/admin/teachers/details?id=') && a.textContent.includes('خالد محمود حسن'))`)));
   await shot("student-details-1440");
   await clickText("main a", "العودة إلى قائمة الطلاب");
@@ -382,7 +383,7 @@ try {
   check("details of a student with no membership: explicit empty states, no table", (await has("لا يرتبط هذا الطالب بأي معلم بعد.")) && (await js("document.querySelectorAll('table').length")) === 0);
   await go(`/admin/students/details?id=${SUSP}`);
   await has("بيانات الحساب");
-  check("details of a suspended student: «موقوف», the date of the change, and nothing to change it with", (await js("document.querySelector('main').innerText.includes('موقوف') && document.querySelector('main').innerText.includes('تاريخ آخر تغيير للحالة')")) && !(await js(`[...document.querySelectorAll('main button')].some((b) => /تفعيل|إعادة/.test(b.textContent))`)));
+  check("details of a suspended student: «موقوف», the date of the change, and only the P2 «إعادة التفعيل» action (no suspension, no deletion)", (await js("document.querySelector('main').innerText.includes('موقوف') && document.querySelector('main').innerText.includes('تاريخ آخر تغيير للحالة')")) && JSON.stringify(await js(`[...document.querySelectorAll('main button')].filter((b) => /إيقاف|تفعيل|حذف/.test(b.textContent) && !b.disabled && !b.closest('dialog')).map((b) => b.textContent.trim())`)) === JSON.stringify(["إعادة التفعيل"]));
   await go(`/admin/students/details?id=${ORPHAN}`);
   await has("علاقات الطالب بالمعلمين والمجموعات");
   await waitFor("document.querySelectorAll('table tbody tr').length === 1");

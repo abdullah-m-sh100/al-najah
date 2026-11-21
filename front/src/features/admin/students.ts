@@ -1,6 +1,6 @@
-import type { ApiErrorCode } from "../auth/types";
+import type { AccountStatus, ApiErrorCode } from "../auth/types";
 import type { FailureKind } from "./teachers";
-import type { StudentListStatus, StudentMembershipCounts, StudentMembershipStatus } from "./types";
+import type { AdminAuditEvent, StudentListStatus, StudentMembershipCounts, StudentMembershipStatus } from "./types";
 
 /**
  * Student directory — pure decisions (no React, no network), so the unit tests load this file directly with Node. Keep its
@@ -167,3 +167,97 @@ export const offersStudentRetry = (kind: StudentFailureKind): boolean =>
 
 /** Whether a search text is an email prefix (the API decides by the same "@" rule). */
 export const isEmailSearch = (q: string): boolean => q.includes("@");
+
+// ----------------------------------------------------------------- Sprint 4.5 P2: suspension, reactivation, account history
+
+/** Which action the header offers (08 §3.2): suspend an active student, reactivate a suspended one, nothing otherwise. */
+export function statusActionFor(status: AccountStatus): "suspend" | "reactivate" | null {
+  if (status === "approved") return "suspend";
+  if (status === "suspended") return "reactivate";
+  return null;
+}
+
+/** The reason rule of the API (P2 §13.1): trimmed, CR/LF → LF, 1–500 characters, Arabic letters, no control character. */
+export const STATUS_REASON_MAX_LENGTH = 500;
+const ARABIC_LETTER = /(?=\p{L})\p{Script=Arabic}/u;
+const CONTROL_EXCEPT_LF = /(?!\n)\p{Cc}/u;
+
+export const normalizeStatusReason = (raw: string): string => raw.replace(/\r\n?/g, "\n").trim();
+export const statusReasonLength = (raw: string): number => Array.from(normalizeStatusReason(raw)).length;
+
+export type StatusReasonCheck = { ok: true; reason: string | null } | { ok: false; code: "required" | "too_long" | "invalid_format" };
+
+function checkText(value: string): StatusReasonCheck {
+  if (Array.from(value).length > STATUS_REASON_MAX_LENGTH) return { ok: false, code: "too_long" };
+  if (CONTROL_EXCEPT_LF.test(value) || !ARABIC_LETTER.test(value)) return { ok: false, code: "invalid_format" };
+  return { ok: true, reason: value };
+}
+
+/** The suspension reason is MANDATORY. */
+export function checkSuspensionReason(raw: string): StatusReasonCheck {
+  const value = normalizeStatusReason(raw);
+  if (value === "") return { ok: false, code: "required" };
+  return checkText(value);
+}
+
+/** The reactivation note is optional: empty = no note (`{}` is sent). */
+export function checkReactivationNote(raw: string): StatusReasonCheck {
+  const value = normalizeStatusReason(raw);
+  if (value === "") return { ok: true, reason: null };
+  return checkText(value);
+}
+
+/**
+ * What a failed status action means for the screen (P2 §14.1):
+ *   conflict      409: the status changed meanwhile → say so and show the server's record
+ *   unavailable   503: the audit log is not ready → nothing changed
+ *   ambiguous     network error or 500: the change MAY have happened → never retried, the record is read again
+ *   not_found     404 → read again
+ *   validation    400 → the field explains
+ *   session       401 / blocked admin → the auth provider takes over
+ *   forbidden / rate_limited / generic → explained in the dialog, the admin decides
+ */
+export type StatusActionFailure = "conflict" | "unavailable" | "ambiguous" | "not_found" | "validation" | "session" | "forbidden" | "rate_limited" | "generic";
+
+export function classifyStatusActionFailure(error: { code: ApiErrorCode; status?: number }): StatusActionFailure {
+  switch (error.code) {
+    case "STUDENT_STATUS_CONFLICT":
+      return "conflict";
+    case "SERVICE_UNAVAILABLE":
+      return "unavailable";
+    case "NETWORK_ERROR":
+    case "INTERNAL_SERVER_ERROR":
+      return "ambiguous";
+    case "NOT_FOUND":
+      return "not_found";
+    case "VALIDATION_ERROR":
+      return "validation";
+    case "UNAUTHENTICATED":
+    case "SESSION_EXPIRED":
+    case "ACCOUNT_REJECTED":
+    case "ACCOUNT_SUSPENDED":
+    case "ACCOUNT_NOT_APPROVED":
+      return "session";
+    case "FORBIDDEN":
+      return "forbidden";
+    case "RATE_LIMITED":
+      return "rate_limited";
+    default:
+      return "generic";
+  }
+}
+
+/** After these the dialog closes and the student is read again from the server (nothing is guessed locally). */
+export const reloadsAfterStatusAction = (kind: StatusActionFailure): boolean => kind === "conflict" || kind === "ambiguous" || kind === "not_found";
+
+/** The account history: 10 events per page, newest first (the API's order). */
+export const AUDIT_PAGE_SIZE = 10;
+
+export const studentAuditApiPath = (id: string, page: number): string =>
+  `/admin/audit-log?targetType=student&targetId=${encodeURIComponent(id)}&page=${page}&pageSize=${AUDIT_PAGE_SIZE}`;
+
+/** A reason written during a repair of the log (A-9): it is NOT the confirmed original reason and is labelled as such. */
+export const isRepairReason = (event: Pick<AdminAuditEvent, "meta">): boolean =>
+  event.meta.repaired === true && event.meta.reasonSource === "repair_request";
+
+export const isRepairedEvent = (event: Pick<AdminAuditEvent, "meta">): boolean => event.meta.repaired === true;

@@ -92,7 +92,8 @@ export function normalizeDetails(code: ApiErrorCode, raw: unknown): ApiError["de
       if (!isRecord(raw) || typeof raw.status !== "string") return undefined;
       return { status: raw.status } as NotApprovedDetails;
     }
-    case "TEACHER_STATUS_CONFLICT": {
+    case "TEACHER_STATUS_CONFLICT":
+    case "STUDENT_STATUS_CONFLICT": {
       if (!isRecord(raw) || typeof raw.status !== "string") return undefined;
       return { status: raw.status } as TeacherStatusConflictDetails;
     }

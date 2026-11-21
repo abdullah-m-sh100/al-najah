@@ -29,6 +29,17 @@ import {
   studentListSearch,
   studentMembershipsApiPath,
   totalMemberships,
+  AUDIT_PAGE_SIZE,
+  STATUS_REASON_MAX_LENGTH,
+  checkReactivationNote,
+  checkSuspensionReason,
+  classifyStatusActionFailure,
+  isRepairReason,
+  isRepairedEvent,
+  reloadsAfterStatusAction,
+  statusActionFor,
+  statusReasonLength,
+  studentAuditApiPath,
 } from "../src/features/admin/students.ts";
 import {
   MEMBERSHIP_FILTER_LABELS,
@@ -37,6 +48,10 @@ import {
   STUDENT_FILTER_LABELS,
   STUDENT_STATUS_LABELS,
   membershipSummaryText,
+  AUDIT_ACTION_LABELS,
+  AUDIT_COPY,
+  STUDENT_STATUS_COPY,
+  auditActionLabel,
 } from "../src/features/admin/students-copy.ts";
 import { requirementFor } from "../src/features/auth/navigation.ts";
 
@@ -329,14 +344,22 @@ describe("structure of the screens (source checks)", () => {
     assert.match(details, /dir="ltr"[^>]*>\{student\.email\}/);
   });
 
-  it("is READ ONLY: no student write exists in the API client and none is called by a screen", () => {
+  it("the student writes are exactly the two P2 actions (POST suspend / reactivate); the list writes nothing; nothing deletes", () => {
     const studentApi = api.slice(api.indexOf("export const listStudents"));
-    assert.doesNotMatch(studentApi, /method:\s*"(POST|PUT|PATCH|DELETE)"/);
-    assert.equal((studentApi.match(/apiRequest</g) ?? []).length, 3);
-    for (const [name, src] of [["list", list], ["details", details]] as const) {
-      assert.doesNotMatch(code(`features/admin/components/student-${name}-view.tsx`), /method:\s*"(POST|PUT|PATCH|DELETE)"|\bsuspend|\breactivate|\bapprove|\banonymi[sz]e|deleteStudent|removeStudent/i, name);
-      assert.ok(src.length > 0);
-    }
+    // P1: three reads; P2: two POST actions and one read of the account history. No PUT / PATCH / DELETE, no deletion.
+    assert.equal((studentApi.match(/apiRequest</g) ?? []).length, 6);
+    assert.deepEqual(studentApi.match(/method:\s*"(POST|PUT|PATCH|DELETE)"/g), ['method: "POST"', 'method: "POST"']);
+    assert.match(studentApi, /`\$\{studentApiPath\(id\)\}\/suspend`/);
+    assert.match(studentApi, /`\$\{studentApiPath\(id\)\}\/reactivate`/);
+    assert.doesNotMatch(studentApi, /anonymi[sz]e|deletion|deleteStudent|removeStudent|\/delete/i);
+    assert.doesNotMatch(code("features/admin/components/student-list-view.tsx"), /method:\s*"|suspendStudent|reactivateStudent|anonymi[sz]e|deleteStudent/i);
+    // The details page holds no request of its own: the actions live in their dialog component, which calls the two functions only.
+    assert.doesNotMatch(code("features/admin/components/student-details-view.tsx"), /method:\s*"|apiRequest|fetch\(|suspendStudent|reactivateStudent/);
+    const dialogs = code("features/admin/components/student-status-dialogs.tsx");
+    assert.match(dialogs, /suspendStudent\(student\.id, /);
+    assert.match(dialogs, /reactivateStudent\(student\.id, /);
+    assert.doesNotMatch(dialogs, /apiRequest|fetch\(|method:|anonymi[sz]e|delete/i);
+    assert.ok(list.length > 0 && details.length > 0);
   });
 
   it("deletion stays explicitly deferred: a disabled button that sends nothing", () => {
@@ -372,5 +395,166 @@ describe("structure of the screens (source checks)", () => {
     assert.match(shell, /id: "students", href: ADMIN_STUDENTS_ROUTE/);
     assert.doesNotMatch(shell, /workspaces|subjects|classification/i);
     assert.doesNotMatch(read("features/admin/components/shell/admin-shell.tsx"), /workspace|classification/i);
+  });
+});
+
+// ==================================================================================================================== P2
+describe("P2 - student status actions: pure rules", () => {
+  it("the header offers suspend for an active student, reactivate for a suspended one, nothing for any other status", () => {
+    assert.equal(statusActionFor("approved"), "suspend");
+    assert.equal(statusActionFor("suspended"), "reactivate");
+    for (const status of ["pending_verification", "pending_approval", "rejected"] as const) assert.equal(statusActionFor(status), null, status);
+  });
+
+  it("the suspension reason is mandatory: Arabic, 1-500 characters after trimming, no control character", () => {
+    assert.deepEqual(checkSuspensionReason(""), { ok: false, code: "required" });
+    assert.deepEqual(checkSuspensionReason("   \n  "), { ok: false, code: "required" });
+    assert.deepEqual(checkSuspensionReason("  سبب واضح  "), { ok: true, reason: "سبب واضح" });
+    assert.deepEqual(checkSuspensionReason("سطر\r\nثانٍ"), { ok: true, reason: "سطر\nثانٍ" });
+    assert.deepEqual(checkSuspensionReason("س".repeat(STATUS_REASON_MAX_LENGTH)), { ok: true, reason: "س".repeat(500) });
+    assert.deepEqual(checkSuspensionReason("س".repeat(501)), { ok: false, code: "too_long" });
+    assert.deepEqual(checkSuspensionReason("English only"), { ok: false, code: "invalid_format" });
+    assert.deepEqual(checkSuspensionReason("سبب\u0007"), { ok: false, code: "invalid_format" });
+    assert.deepEqual(checkSuspensionReason("🙂".repeat(250) + "س"), { ok: true, reason: "🙂".repeat(250) + "س" }); // counted as a person counts
+    assert.equal(statusReasonLength("  🙂س  "), 2);
+  });
+
+  it("the reactivation note is optional (empty = no note) but follows the same rule when given", () => {
+    assert.deepEqual(checkReactivationNote(""), { ok: true, reason: null });
+    assert.deepEqual(checkReactivationNote("   "), { ok: true, reason: null });
+    assert.deepEqual(checkReactivationNote(" ملاحظة "), { ok: true, reason: "ملاحظة" });
+    assert.deepEqual(checkReactivationNote("note"), { ok: false, code: "invalid_format" });
+    assert.deepEqual(checkReactivationNote("س".repeat(501)), { ok: false, code: "too_long" });
+  });
+
+  it("failures: 409 conflict, 503 audit not ready, network/500 ambiguous, 404, 400, session, 403, 429 - only conflict/ambiguous/404 reload", () => {
+    const cases: Array<[string, string]> = [
+      ["STUDENT_STATUS_CONFLICT", "conflict"],
+      ["SERVICE_UNAVAILABLE", "unavailable"],
+      ["NETWORK_ERROR", "ambiguous"],
+      ["INTERNAL_SERVER_ERROR", "ambiguous"],
+      ["NOT_FOUND", "not_found"],
+      ["VALIDATION_ERROR", "validation"],
+      ["UNAUTHENTICATED", "session"],
+      ["SESSION_EXPIRED", "session"],
+      ["FORBIDDEN", "forbidden"],
+      ["RATE_LIMITED", "rate_limited"],
+      ["PAYLOAD_TOO_LARGE", "generic"],
+    ];
+    for (const [code, kind] of cases) assert.equal(classifyStatusActionFailure({ code: code as never }), kind, code);
+    assert.deepEqual(
+      ["conflict", "unavailable", "ambiguous", "not_found", "validation", "session", "forbidden", "rate_limited", "generic"].filter((k) => reloadsAfterStatusAction(k as never)),
+      ["conflict", "ambiguous", "not_found"],
+    );
+  });
+
+  it("the account history reads ONE student's events, 10 per page, through the existing read-only route", () => {
+    assert.equal(AUDIT_PAGE_SIZE, 10);
+    assert.equal(studentAuditApiPath("6745a1c2e4b0f3a1d2c3b4a5", 2), "/admin/audit-log?targetType=student&targetId=6745a1c2e4b0f3a1d2c3b4a5&page=2&pageSize=10");
+  });
+
+  it("a reason given during a repair is labelled as such, never as the original reason (A-9)", () => {
+    assert.equal(isRepairReason({ meta: { repaired: true, reasonSource: "repair_request" } }), true);
+    assert.equal(isRepairReason({ meta: { repaired: true } }), false);
+    assert.equal(isRepairReason({ meta: { reasonSource: "repair_request" } }), false);
+    assert.equal(isRepairedEvent({ meta: { repaired: true, transitionAt: "2031-01-01T00:00:00.000Z" } }), true);
+    assert.equal(isRepairedEvent({ meta: { sessionsRevoked: 2 } }), false);
+    assert.equal(AUDIT_COPY.repairReasonLabel, "سبب مُقدَّم عند إصلاح السجل — غير مؤكَّد كالسبب الأصلي");
+  });
+});
+
+describe("P2 - the approved Arabic copy", () => {
+  it("the suspension dialog says exactly what the contract approves (08 §3.2)", () => {
+    assert.equal(
+      STUDENT_STATUS_COPY.suspend.body,
+      "سيُمنع الطالب من الدخول وتُلغى جلساته. تبقى عضويته ومقاعده وسجله التعليمي كما هي. لن يرى المعلم سبب الإيقاف، بل حالة محايدة «غير نشط».",
+    );
+    assert.equal(STUDENT_STATUS_COPY.suspend.button, "إيقاف الحساب");
+    assert.equal(STUDENT_STATUS_COPY.reactivate.button, "إعادة التفعيل");
+    assert.ok(STUDENT_STATUS_COPY.reactivate.body.includes("لا تُستعاد عضوية أُزيلت أو رُفضت سابقًا"));
+    assert.ok(STUDENT_STATUS_COPY.reactivate.body.includes("يسجّل الطالب دخوله من جديد"));
+    assert.equal(STUDENT_STATUS_COPY.errors.unavailable.startsWith("سجل التدقيق غير متاح حاليًا"), true);
+    assert.equal(STUDENT_STATUS_COPY.errors.ambiguous, "تعذّر التأكد من تنفيذ الطلب، حدّث الصفحة.");
+    assert.equal(STUDENT_STATUS_COPY.suspend.sessionsRevoked(2), "أُلغيت جلستان نشطتان.");
+  });
+
+  it("audit actions have Arabic names; any other action is «إجراء إداري»", () => {
+    assert.deepEqual(AUDIT_ACTION_LABELS, {
+      "student.suspended": "إيقاف الطالب",
+      "student.reactivated": "إعادة تفعيل الطالب",
+      "teacher.approved": "اعتماد المعلم",
+      "teacher.rejected": "رفض المعلم",
+    });
+    assert.equal(auditActionLabel("workspace.approved"), "إجراء إداري");
+  });
+
+  it("every P2 string is Arabic (Latin only inside the LTR counter)", () => {
+    const strings = [
+      ...(Object.values(STUDENT_STATUS_COPY.suspend) as unknown[]).filter((v): v is string => typeof v === "string"),
+      ...(Object.values(STUDENT_STATUS_COPY.reactivate) as unknown[]).filter((v): v is string => typeof v === "string"),
+      ...Object.values(STUDENT_STATUS_COPY.errors),
+      ...Object.values(STUDENT_STATUS_COPY.reasonErrors),
+      ...Object.values(AUDIT_COPY).filter((v) => v !== "—" && v !== "←"),
+      STUDENT_STATUS_COPY.suspend.sessionsRevoked(0),
+      STUDENT_STATUS_COPY.suspend.sessionsRevoked(5),
+    ];
+    for (const text of strings) {
+      assert.match(text, /[؀-ۿ]/, text);
+      assert.doesNotMatch(text, /[A-Za-z]/, text);
+    }
+  });
+});
+
+describe("P2 - structure of the status actions and the account history (source checks)", () => {
+  const details = read("features/admin/components/student-details-view.tsx");
+  const dialogs = read("features/admin/components/student-status-dialogs.tsx");
+  const timeline = read("features/admin/components/student-audit-timeline.tsx");
+
+  it("the actions use the native modal dialog of the project (focus trap, Escape, default focus on «إلغاء») and block a double submit", () => {
+    assert.match(dialogs, /<ConfirmDialog/);
+    assert.match(dialogs, /const inFlight = useRef\(false\)/);
+    assert.match(dialogs, /if \(inFlight\.current\) return;/);
+    assert.match(dialogs, /disabled=\{busy\}/);
+    assert.match(dialogs, /confirmVariant=\{action === "suspend" \? "danger" : "primary"\}/);
+    assert.doesNotMatch(dialogs, /data-autofocus/); // the dialog's own «إلغاء» keeps the default focus
+    assert.match(read("features/admin/components/confirm-dialog.tsx"), /showModal\(\)/);
+  });
+
+  it("the reason is checked before sending, counted, and mandatory only for the suspension", () => {
+    assert.match(dialogs, /checkSuspensionReason\(text\)/);
+    assert.match(dialogs, /checkReactivationNote\(text\)/);
+    assert.match(dialogs, /counter=\{C\.counter\(statusReasonLength\(text\), STATUS_REASON_MAX_LENGTH\)\}/);
+    assert.match(dialogs, /aria-required=\{action === "suspend"\}/);
+    assert.doesNotMatch(dialogs, /^\s*required=/m); // the native attribute would hide the app's Arabic message behind the browser's bubble
+  });
+
+  it("nothing is optimistic: success, conflict, 404 and uncertain outcomes read the student AND the history again; 503 changes nothing", () => {
+    assert.match(details, /setReloads\(\(n\) => n \+ 1\);\s*setVersion\(\(n\) => n \+ 1\);/);
+    assert.match(details, /<StudentAuditTimeline key=\{version\}/);
+    assert.match(dialogs, /reloadsAfterStatusAction\(kind\)/);
+    assert.match(dialogs, /C\.errors\.unavailable/);
+    assert.doesNotMatch(dialogs, /setTimeout|retry\(|for \(let attempt/); // never retried automatically
+    assert.match(details, /role="status"/);
+    assert.match(details, /aria-live="polite"/);
+  });
+
+  it("the history is read only, renders the reason as TEXT inside a collapsed <details>, and labels a repair reason", () => {
+    assert.match(timeline, /listStudentAuditEvents\(studentId, page, controller\.signal\)/);
+    assert.doesNotMatch(timeline, /dangerouslySetInnerHTML|innerHTML|method:|apiRequest|fetch\(/);
+    // No control that changes, removes, repairs or exports an event (comments removed; the `export function` keyword is not a feature).
+    assert.doesNotMatch(code("features/admin/components/student-audit-timeline.tsx").replace(/export function/g, ""), /delete|\bedit|repair\(|export|download|csv/i);
+    assert.match(timeline, /<details/);
+    assert.match(timeline, /\{event\.reason\}/);
+    assert.match(timeline, /isRepairReason\(event\) \? AUDIT_COPY\.repairReasonLabel : AUDIT_COPY\.reasonLabel/);
+    assert.match(timeline, /AUDIT_COPY\.actorUnavailable/);
+    assert.match(timeline, /<Spinner/);
+    assert.match(timeline, /AUDIT_COPY\.empty/);
+    assert.match(timeline, /setReloads\(\(n\) => n \+ 1\)/);
+  });
+
+  it("the page keeps deletion disabled, stores nothing in the browser, and shows no internal id or admin id", () => {
+    for (const src of [details, dialogs, timeline]) assert.doesNotMatch(src, /localStorage|sessionStorage|indexedDB|document\.cookie/);
+    assert.doesNotMatch(timeline, /actor\.id\}|target\.id\}|dedupeKey|statusChangedBy/);
+    assert.match(details, /<Button variant="outline" disabled aria-disabled="true"/);
   });
 });

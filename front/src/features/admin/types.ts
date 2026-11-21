@@ -134,3 +134,45 @@ export interface StudentMembershipsResponse {
   memberships: AdminStudentMembership[];
   pagination: Pagination;
 }
+
+// ----------------------------------------------------------------- Sprint 4.5 P2: student status actions and the audit log
+// Mirror of the P2 contract §13.1–§13.3 and 04 §Q. Only fields the API returns exist here.
+
+/** `POST /admin/students/:id/suspend`: `reason` is mandatory (Arabic, 1–500 characters). */
+export interface SuspendStudentRequest {
+  reason: string;
+}
+
+/** `POST /admin/students/:id/reactivate`: `{}` or `{ reason }` (an optional internal note). */
+export interface ReactivateStudentRequest {
+  reason?: string;
+}
+
+/** `data` of the suspension: the student as it is after the change and how many sessions were revoked (`null` = unknown). */
+export interface SuspendStudentResponse {
+  student: AdminStudentSummary;
+  sessionsRevoked: number | null;
+}
+
+export interface ReactivateStudentResponse {
+  student: AdminStudentSummary;
+}
+
+/** One audit event (04 §Q). `reason` is internal to administrators; `meta` holds primitive values only. */
+export interface AdminAuditEvent {
+  id: string;
+  at: string;
+  action: string;
+  actor: { type: "admin" | "system"; id: string | null; fullName: string | null; label: string | null };
+  target: { type: string; id: string | null };
+  before: { status: string } | null;
+  after: { status: string } | null;
+  reason?: string | null;
+  meta: Record<string, string | number | boolean>;
+}
+
+/** `data` of `GET /admin/audit-log`. */
+export interface AuditLogResponse {
+  events: AdminAuditEvent[];
+  pagination: Pagination;
+}
