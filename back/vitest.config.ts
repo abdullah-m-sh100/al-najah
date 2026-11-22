@@ -27,6 +27,8 @@ export default defineConfig({
       DOTENV_CONFIG_PATH: NO_LOCAL_ENV_FILE,
       // Sprint 4: lesson PDFs written by any test land in a temporary folder, never in back/.local-storage.
       CONTENT_STORAGE_DIR: join(tmpdir(), "alnajah-vitest-content-storage"),
+      // Sprint 6: student submission PDFs written by any test land in a DIFFERENT temporary folder.
+      SUBMISSION_STORAGE_DIR: join(tmpdir(), "alnajah-vitest-submission-storage"),
     },
   },
 });

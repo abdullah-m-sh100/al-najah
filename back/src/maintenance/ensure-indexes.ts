@@ -8,6 +8,8 @@ import { MEMBERSHIP_INDEX_DEFINITIONS } from "../modules/memberships/membership-
 import { USER_DIRECTORY_INDEX_DEFINITIONS } from "../modules/auth/user-directory-indexes.js";
 import { CONTENT_INDEX_DEFINITIONS } from "../modules/content/content-indexes.js";
 import { ADMIN_AUDIT_INDEX_DEFINITIONS } from "../modules/audit/audit-indexes.js";
+import { ASSIGNMENT_INDEX_DEFINITIONS } from "../modules/assignments/assignment-indexes.js";
+import { QA_INDEX_DEFINITIONS } from "../modules/qa/qa-indexes.js";
 import { QUIZ_INDEX_DEFINITIONS } from "../modules/quizzes/quiz-indexes.js";
 import { executePlan, formatPlan, planIndexes, type IndexWriter } from "./index-management.js";
 import { readOnlyFromConnection } from "./readonly-db.js";
@@ -27,6 +29,8 @@ import { readOnlyFromConnection } from "./readonly-db.js";
  *       before any non-test database)
  *   add --scope audit for the five `adminAuditLog` indexes (Sprint 4.5 P2; a NEW owner approval before any non-test database)
  *   add --scope quizzes for `quizzes` + `quizAttempts` (Sprint 5; a NEW owner approval / G-IDX before any non-test database)
+ *   add --scope assignments for `assignments` + `assignmentSubmissions` (Sprint 6; a NEW owner approval / G-IDX before any non-test database)
+ *   add --scope qa for `qaThreads` + `qaPosts` (Sprint 6; a NEW owner approval / G-IDX before any non-test database)
  *
  * It prints the database it looked at first. It only ever creates missing indexes: it never drops or alters
  * one, and it changes nothing when an existing index differs or the data would block a unique index.
@@ -51,6 +55,8 @@ const ALL_DEFINITIONS = [
   ...CONTENT_INDEX_DEFINITIONS,
   ...ADMIN_AUDIT_INDEX_DEFINITIONS,
   ...QUIZ_INDEX_DEFINITIONS,
+  ...ASSIGNMENT_INDEX_DEFINITIONS,
+  ...QA_INDEX_DEFINITIONS,
 ];
 
 const SCOPES = {
@@ -61,6 +67,8 @@ const SCOPES = {
   directory: USER_DIRECTORY_INDEX_DEFINITIONS,
   audit: ADMIN_AUDIT_INDEX_DEFINITIONS,
   quizzes: QUIZ_INDEX_DEFINITIONS,
+  assignments: ASSIGNMENT_INDEX_DEFINITIONS,
+  qa: QA_INDEX_DEFINITIONS,
   all: ALL_DEFINITIONS,
 } as const;
 
@@ -78,7 +86,7 @@ const fail = (message: string, code = 2): never => {
 };
 
 const scopeName = optionValue("--scope") ?? "auth";
-if (!(scopeName in SCOPES)) fail(`Unknown --scope ${scopeName}. Use auth (default), groups, memberships, content, directory, audit, quizzes or all.`);
+if (!(scopeName in SCOPES)) fail(`Unknown --scope ${scopeName}. Use auth (default), groups, memberships, content, directory, audit, quizzes, assignments, qa or all.`);
 const definitions = SCOPES[scopeName as keyof typeof SCOPES];
 
 const uri = process.env.MONGODB_URI?.trim();

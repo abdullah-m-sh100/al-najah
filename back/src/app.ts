@@ -3,7 +3,7 @@ import express, { type Express } from "express";
 
 import { env } from "./config/env.js";
 import { configureTrustProxy } from "./config/trust-proxy.js";
-import { ADMIN_MOUNT_PATH, AUTH_MOUNT_PATH, configureBodyParsers, CONTENT_UPLOAD_MOUNT_PATH, STUDENT_MOUNT_PATH, TEACHER_MOUNT_PATH } from "./middlewares/body-parsers.js";
+import { ADMIN_MOUNT_PATH, AUTH_MOUNT_PATH, configureBodyParsers, CONTENT_UPLOAD_MOUNT_PATH, STUDENT_MOUNT_PATH, SUBMISSION_UPLOAD_MOUNT_PATH, TEACHER_MOUNT_PATH } from "./middlewares/body-parsers.js";
 import { createContentModule, type ContentModule } from "./modules/content/content.module.js";
 import { requirePdfContentType } from "./modules/content/content.routes.js";
 import { errorHandler } from "./middlewares/error-handler.js";
@@ -19,6 +19,9 @@ import type { AuditService } from "./modules/audit/audit.service.js";
 import type { TeacherGroupsService } from "./modules/groups/teacher-groups.service.js";
 import type { AuthServices } from "./modules/auth/auth.routes.js";
 import { createApiV1Router } from "./modules/index.js";
+import type { AssignmentModule } from "./modules/assignments/assignment.module.js";
+import { requireSubmissionPdfContentType } from "./modules/assignments/assignment.routes.js";
+import type { QaModule } from "./modules/qa/qa.module.js";
 import type { QuizModule } from "./modules/quizzes/quiz.module.js";
 
 export interface AppOptions {
@@ -46,6 +49,10 @@ export interface AppOptions {
   content?: ContentModule;
   /** Replaces the Sprint 5 quiz module (tests: a clock, an index guard stand-in). */
   quizzes?: QuizModule;
+  /** Replaces the Sprint 6 assignments module (tests: a clock, a temporary submission storage, an index guard stand-in). */
+  assignments?: AssignmentModule;
+  /** Replaces the Sprint 6 private Q&A module (tests: a clock, an index guard stand-in). */
+  qa?: QaModule;
   /** Clock of the IP-level `/auth` limiters (tests only; default `Date.now`). */
   authRateLimiterNow?: () => number;
   /** Replaces the failed group-code budgets shared by registration completion and joining (tests: a clock). */
@@ -83,6 +90,7 @@ export function createApp(options: AppOptions = {}): Express {
   app.use(TEACHER_MOUNT_PATH, noStore);
   app.use(STUDENT_MOUNT_PATH, noStore);
   app.use(CONTENT_UPLOAD_MOUNT_PATH, noStore);
+  app.use(SUBMISSION_UPLOAD_MOUNT_PATH, noStore);
   app.use(originGuard);
   app.use(AUTH_MOUNT_PATH, requireJsonContentType);
   app.use(ADMIN_MOUNT_PATH, requireJsonContentType);
@@ -90,6 +98,7 @@ export function createApp(options: AppOptions = {}): Express {
   app.use(STUDENT_MOUNT_PATH, requireJsonContentType);
   // Uploads accept `application/pdf` only (the one non-JSON write of the API).
   app.use(CONTENT_UPLOAD_MOUNT_PATH, requirePdfContentType);
+  app.use(SUBMISSION_UPLOAD_MOUNT_PATH, requireSubmissionPdfContentType);
 
   // IP-level limits (§2.10). Mounted with `app.use` so they stay middleware (not routes): the
   // GET allow-list of §2.11.3 S-3 is about routes. Each limiter filters by method and exact path.
@@ -118,7 +127,7 @@ export function createApp(options: AppOptions = {}): Express {
       codeLimits: groupCode,
       ...(options.memberships ? { memberships: options.memberships } : {}),
       ...(options.studentRateLimiters ? { limits: options.studentRateLimiters } : {}),
-    }, content, options.adminStudents, options.adminStudentStatus, options.adminAudit, options.quizzes));
+    }, content, options.adminStudents, options.adminStudentStatus, options.adminAudit, options.quizzes, options.assignments, options.qa));
 
   app.use(notFoundHandler);
   app.use(errorHandler);

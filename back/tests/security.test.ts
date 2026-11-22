@@ -346,25 +346,39 @@ describe("AC-CSRF-09: GET allow-list", () => {
   // Sprint 5 quizzes contract §10 (another documented S-3 extension): the teacher's owner-scoped GET /teacher/groups/:id/quizzes,
   // /teacher/quizzes/:id, /attempts and /attempts/:attemptId, and the student's own GET /student/quizzes (list), /:id, /:id/attempt
   // and /:id/result — all read-only, session and role required, answers served only to their owner.
+  // Sprint 6 contract section 10 (another documented S-3 extension): the teacher's owner-scoped read routes of assignments, their
+  // submissions (list, detail, the student's PDF) and the private Q&A inbox/thread, and the student's own GET /student/assignments
+  // (list, /:id, /:id/submission/file) and GET /student/qa/threads (list, /:id) - twelve read-only routes, session and role required,
+  // every record served only to its owner.
   const ALLOWED_GET_ROUTES = [
     "2:/",
     "2:/",
+    "2:/",
+    "2:/:id",
     "2:/:id",
     "2:/:id/attempt",
     "2:/:id/result",
+    "2:/:id/submission/file",
+    "2:/assignments/:id",
+    "2:/assignments/:id/submissions",
+    "2:/assignments/:id/submissions/:submissionId",
+    "2:/assignments/:id/submissions/:submissionId/file",
     "2:/attachments/:id/file",
     "2:/attachments/:id/file",
     "2:/audit-log",
     "2:/groups",
     "2:/groups/:id",
+    "2:/groups/:id/assignments",
     "2:/groups/:id/lessons",
     "2:/groups/:id/lessons",
     "2:/groups/:id/memberships",
+    "2:/groups/:id/qa/threads",
     "2:/groups/:id/quizzes",
     "2:/lessons/:id",
     "2:/lessons/:id",
     "2:/me",
     "2:/memberships",
+    "2:/qa/threads/:id",
     "2:/quizzes/:id",
     "2:/quizzes/:id/attempts",
     "2:/quizzes/:id/attempts/:attemptId",
@@ -374,6 +388,8 @@ describe("AC-CSRF-09: GET allow-list", () => {
     "2:/students/:id/memberships",
     "2:/teachers",
     "2:/teachers/:id",
+    "2:/threads",
+    "2:/threads/:id",
   ];
 
   it("registers no GET/HEAD route beyond the allow-list", () => {

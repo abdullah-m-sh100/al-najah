@@ -10,6 +10,8 @@ export const TEACHER_MOUNT_PATH = "/api/v1/teacher";
 export const STUDENT_MOUNT_PATH = "/api/v1/student";
 /** Sprint 4: raw PDF uploads (no JSON parser runs here; the body is streamed to private storage). */
 export const CONTENT_UPLOAD_MOUNT_PATH = "/api/v1/content-uploads";
+/** Sprint 6: raw PDF uploads of student submissions (no JSON parser runs here; the body is streamed to the dedicated storage). */
+export const SUBMISSION_UPLOAD_MOUNT_PATH = "/api/v1/submission-uploads";
 export const AUTH_BODY_LIMIT = "16kb";
 export const DEFAULT_BODY_LIMIT = "1mb";
 

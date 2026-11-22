@@ -11,6 +11,10 @@ import { createTeacherRouter } from "./groups/teacher-groups.routes.js";
 import { createTeacherGroupsService, type TeacherGroupsService } from "./groups/teacher-groups.service.js";
 import { healthRouter } from "./health/health.routes.js";
 import { createContentModule, type ContentModule } from "./content/content.module.js";
+import { createAssignmentModule, type AssignmentModule } from "./assignments/assignment.module.js";
+import { createStudentAssignmentRouter, createSubmissionUploadRouter, registerTeacherAssignmentRoutes } from "./assignments/assignment.routes.js";
+import { createQaModule, type QaModule } from "./qa/qa.module.js";
+import { createStudentQaRouter, registerTeacherQaRoutes } from "./qa/qa.routes.js";
 import { createQuizModule, type QuizModule } from "./quizzes/quiz.module.js";
 import { createStudentQuizRouter, registerTeacherQuizRoutes } from "./quizzes/quiz.routes.js";
 import { createContentUploadRouter, registerStudentContentRoutes, registerTeacherContentRoutes } from "./content/content.routes.js";
@@ -37,6 +41,8 @@ export function createApiV1Router(
   adminStudentStatus?: AdminStudentStatusService,
   adminAudit?: AuditService,
   quizzes: QuizModule = createQuizModule(),
+  assignments: AssignmentModule = createAssignmentModule(),
+  qa: QaModule = createQaModule(),
 ): Router {
   // ONE audit service for the whole admin API: the student status actions (strict: 503 without the index), the teacher
   // decisions (best effort) and the log reading share it, so they share one readiness answer.
@@ -61,11 +67,18 @@ export function createApiV1Router(
   // Sprint 5: quiz routes. The teacher ones join the teacher router; the student ones have their own router, mounted FIRST so
   // the Sprint 3 student router's 30-per-hour join/leave budget never throttles autosave (contract §10).
   registerTeacherQuizRoutes(teacherRouter, quizzes.teacher, quizzes.limits);
+  // Sprint 6: assignments, submissions and the private Q&A — same pattern (teacher routes on the teacher router, student routes on
+  // their own routers mounted BEFORE the Sprint 3 student router, the PDF upload on its own raw-body mount).
+  registerTeacherAssignmentRoutes(teacherRouter, assignments.teacher, assignments.storage, assignments.limits);
+  registerTeacherQaRoutes(teacherRouter, qa.teacher, qa.limits);
   const studentRouter = createStudentRouter(auth.auth, memberships, student.limits, student.codeLimits ?? authOptions.groupCode);
   registerStudentContentRoutes(studentRouter, content.student, content.storage);
   router.use("/teacher", teacherRouter);
   router.use("/student/quizzes", createStudentQuizRouter(auth.auth, quizzes.student, quizzes.limits));
+  router.use("/student/assignments", createStudentAssignmentRouter(auth.auth, assignments.student, assignments.storage, assignments.limits));
+  router.use("/student/qa", createStudentQaRouter(auth.auth, qa.student, qa.limits));
   router.use("/student", studentRouter);
   router.use("/content-uploads", createContentUploadRouter(auth.auth, content.uploads, content.limits));
+  router.use("/submission-uploads", createSubmissionUploadRouter(auth.auth, assignments.uploads, assignments.limits));
   return router;
 }
