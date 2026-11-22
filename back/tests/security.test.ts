@@ -343,8 +343,15 @@ describe("AC-CSRF-09: GET allow-list", () => {
   // Sprint 4.5 P1 (contract 04 section T, an AC-CSRF-09 update): the admin student directory - three read-only GET routes,
   // GET /admin/students, /admin/students/:id and /admin/students/:id/memberships (admin session required, no write).
   // Sprint 4.5 P2-C (04 section T already lists it): the read-only admin audit log GET /admin/audit-log.
+  // Sprint 5 quizzes contract §10 (another documented S-3 extension): the teacher's owner-scoped GET /teacher/groups/:id/quizzes,
+  // /teacher/quizzes/:id, /attempts and /attempts/:attemptId, and the student's own GET /student/quizzes (list), /:id, /:id/attempt
+  // and /:id/result — all read-only, session and role required, answers served only to their owner.
   const ALLOWED_GET_ROUTES = [
     "2:/",
+    "2:/",
+    "2:/:id",
+    "2:/:id/attempt",
+    "2:/:id/result",
     "2:/attachments/:id/file",
     "2:/attachments/:id/file",
     "2:/audit-log",
@@ -353,10 +360,14 @@ describe("AC-CSRF-09: GET allow-list", () => {
     "2:/groups/:id/lessons",
     "2:/groups/:id/lessons",
     "2:/groups/:id/memberships",
+    "2:/groups/:id/quizzes",
     "2:/lessons/:id",
     "2:/lessons/:id",
     "2:/me",
     "2:/memberships",
+    "2:/quizzes/:id",
+    "2:/quizzes/:id/attempts",
+    "2:/quizzes/:id/attempts/:attemptId",
     "2:/student/registration-status",
     "2:/students",
     "2:/students/:id",

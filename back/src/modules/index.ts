@@ -11,6 +11,8 @@ import { createTeacherRouter } from "./groups/teacher-groups.routes.js";
 import { createTeacherGroupsService, type TeacherGroupsService } from "./groups/teacher-groups.service.js";
 import { healthRouter } from "./health/health.routes.js";
 import { createContentModule, type ContentModule } from "./content/content.module.js";
+import { createQuizModule, type QuizModule } from "./quizzes/quiz.module.js";
+import { createStudentQuizRouter, registerTeacherQuizRoutes } from "./quizzes/quiz.routes.js";
 import { createContentUploadRouter, registerStudentContentRoutes, registerTeacherContentRoutes } from "./content/content.routes.js";
 import { env } from "../config/env.js";
 import { buildLoginUrl, createMailService } from "./mail/mail.service.js";
@@ -34,6 +36,7 @@ export function createApiV1Router(
   adminStudents?: AdminStudentsService,
   adminStudentStatus?: AdminStudentStatusService,
   adminAudit?: AuditService,
+  quizzes: QuizModule = createQuizModule(),
 ): Router {
   // ONE audit service for the whole admin API: the student status actions (strict: 503 without the index), the teacher
   // decisions (best effort) and the log reading share it, so they share one readiness answer.
@@ -55,9 +58,13 @@ export function createApiV1Router(
   // Sprint 4: content routes are added to the same routers, so they inherit the auth chain and the read budgets.
   const teacherRouter = createTeacherRouter(auth.auth, teacher.groups ?? createTeacherGroupsService(), teacher.limits, memberships);
   registerTeacherContentRoutes(teacherRouter, content.teacher, content.uploads, content.storage, content.limits);
+  // Sprint 5: quiz routes. The teacher ones join the teacher router; the student ones have their own router, mounted FIRST so
+  // the Sprint 3 student router's 30-per-hour join/leave budget never throttles autosave (contract §10).
+  registerTeacherQuizRoutes(teacherRouter, quizzes.teacher, quizzes.limits);
   const studentRouter = createStudentRouter(auth.auth, memberships, student.limits, student.codeLimits ?? authOptions.groupCode);
   registerStudentContentRoutes(studentRouter, content.student, content.storage);
   router.use("/teacher", teacherRouter);
+  router.use("/student/quizzes", createStudentQuizRouter(auth.auth, quizzes.student, quizzes.limits));
   router.use("/student", studentRouter);
   router.use("/content-uploads", createContentUploadRouter(auth.auth, content.uploads, content.limits));
   return router;

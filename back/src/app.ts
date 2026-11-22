@@ -19,6 +19,7 @@ import type { AuditService } from "./modules/audit/audit.service.js";
 import type { TeacherGroupsService } from "./modules/groups/teacher-groups.service.js";
 import type { AuthServices } from "./modules/auth/auth.routes.js";
 import { createApiV1Router } from "./modules/index.js";
+import type { QuizModule } from "./modules/quizzes/quiz.module.js";
 
 export interface AppOptions {
   /** Replaces the default authentication services (tests: clock, mail stand-in, fault injection). */
@@ -43,6 +44,8 @@ export interface AppOptions {
   studentRateLimiters?: StudentRateLimiters;
   /** Replaces the educational content module (tests: temporary storage, a clock, fault injection). */
   content?: ContentModule;
+  /** Replaces the Sprint 5 quiz module (tests: a clock, an index guard stand-in). */
+  quizzes?: QuizModule;
   /** Clock of the IP-level `/auth` limiters (tests only; default `Date.now`). */
   authRateLimiterNow?: () => number;
   /** Replaces the failed group-code budgets shared by registration completion and joining (tests: a clock). */
@@ -115,7 +118,7 @@ export function createApp(options: AppOptions = {}): Express {
       codeLimits: groupCode,
       ...(options.memberships ? { memberships: options.memberships } : {}),
       ...(options.studentRateLimiters ? { limits: options.studentRateLimiters } : {}),
-    }, content, options.adminStudents, options.adminStudentStatus, options.adminAudit));
+    }, content, options.adminStudents, options.adminStudentStatus, options.adminAudit, options.quizzes));
 
   app.use(notFoundHandler);
   app.use(errorHandler);
