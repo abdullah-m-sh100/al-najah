@@ -97,9 +97,20 @@ export function normalizeDetails(code: ApiErrorCode, raw: unknown): ApiError["de
       if (!isRecord(raw) || typeof raw.status !== "string") return undefined;
       return { status: raw.status } as TeacherStatusConflictDetails;
     }
-    case "LESSON_REVISION_CONFLICT": {
+    case "LESSON_REVISION_CONFLICT":
+    case "QUIZ_REVISION_CONFLICT":
+    case "ATTEMPT_REVISION_CONFLICT": {
       if (!isRecord(raw) || typeof raw.revision !== "number") return undefined;
       return { revision: raw.revision } as unknown as ApiError["details"];
+    }
+    case "QUIZ_STATUS_CONFLICT": {
+      if (!isRecord(raw) || typeof raw.status !== "string") return undefined;
+      return { status: raw.status } as unknown as ApiError["details"];
+    }
+    case "QUIZ_NOT_OPEN": {
+      if (!isRecord(raw) || (raw.reason !== "scheduled" && raw.reason !== "closed")) return undefined;
+      const stamp = (value: unknown): string | null => (typeof value === "string" ? value : null);
+      return { reason: raw.reason, opensAt: stamp(raw.opensAt), closesAt: stamp(raw.closesAt) } as unknown as ApiError["details"];
     }
     case "STUDENT_REGISTRATION_UNAVAILABLE": {
       if (!isRecord(raw) || (raw.reason !== "disabled" && raw.reason !== "age_not_supported")) return undefined;

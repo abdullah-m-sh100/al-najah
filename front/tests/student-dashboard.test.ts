@@ -149,7 +149,11 @@ describe("student dashboard page", () => {
   });
 
   it("no fake data: no progress, grade, certificate or lesson counts; the copy never mentions them", () => {
-    const texts = JSON.stringify([MEMBERSHIP_COPY.student, STUDENT_SHELL_COPY, MEMBERSHIP_COPY.join]);
+    // Sprint 5 added real quiz pages: their four page TITLES name real destinations (not statistics), so only those four
+    // entries are set aside — every other string of the dashboard copy stays under the same strict guard.
+    const { quizzes: _quizzes, quiz: _quiz, quizTake: _take, quizResult: _result, ...otherTitles } = STUDENT_SHELL_COPY.titles;
+    void [_quizzes, _quiz, _take, _result];
+    const texts = JSON.stringify([MEMBERSHIP_COPY.student, { ...STUDENT_SHELL_COPY, titles: otherTitles }, MEMBERSHIP_COPY.join]);
     assert.doesNotMatch(texts, /اختبار|واجب|شهادة|إنجاز|درجة|تقدم/);
     assert.doesNotMatch(JSON.stringify([MEMBERSHIP_COPY.student.home, STUDENT_SHELL_COPY.nav]), /دروس/);
     assert.doesNotMatch(page, /Math\.random|setInterval/);

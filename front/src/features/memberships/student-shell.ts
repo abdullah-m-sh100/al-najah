@@ -12,6 +12,11 @@
 export const STUDENT_HOME_ROUTE = "/student";
 export const STUDENT_GROUP_CONTENT_ROUTE = "/student/groups/content";
 export const STUDENT_LESSON_ROUTE = "/student/lessons/view";
+/** Sprint 5: a group's quizzes and the three quiz pages (all belong to one of the student's groups). */
+export const STUDENT_GROUP_QUIZZES_ROUTE = "/student/groups/quizzes";
+export const STUDENT_QUIZ_ROUTE = "/student/quizzes/view";
+export const STUDENT_QUIZ_TAKE_ROUTE = "/student/quizzes/take";
+export const STUDENT_QUIZ_RESULT_ROUTE = "/student/quizzes/result";
 
 /** Anchors of the student home page (ids of its sections). */
 export const STUDENT_GROUPS_ANCHOR = "my-groups";
@@ -29,6 +34,10 @@ export const STUDENT_SHELL_COPY = {
     home: "لوحة التحكم",
     groupContent: "محتوى المجموعة",
     lesson: "الدرس",
+    quizzes: "اختبارات المجموعة",
+    quiz: "الاختبار",
+    quizTake: "حل الاختبار",
+    quizResult: "نتيجة الاختبار",
     fallback: "لوحة الطالب",
   },
   nav: {
@@ -68,7 +77,7 @@ export function isStudentNavActive(item: Pick<StudentNavItem, "href">, pathname:
   const path = pathOnly(pathname);
   if (item.href === STUDENT_HOME_ROUTE) return path === STUDENT_HOME_ROUTE;
   if (item.href === `${STUDENT_HOME_ROUTE}#${STUDENT_GROUPS_ANCHOR}`) {
-    return within(path, "/student/groups") || within(path, "/student/lessons");
+    return within(path, "/student/groups") || within(path, "/student/lessons") || within(path, "/student/quizzes");
   }
   return false;
 }
@@ -77,6 +86,10 @@ export function isStudentNavActive(item: Pick<StudentNavItem, "href">, pathname:
 export function studentPageTitle(pathname: string): string {
   const path = pathOnly(pathname);
   const T = STUDENT_SHELL_COPY.titles;
+  if (within(path, STUDENT_QUIZ_TAKE_ROUTE)) return T.quizTake;
+  if (within(path, STUDENT_QUIZ_RESULT_ROUTE)) return T.quizResult;
+  if (within(path, STUDENT_QUIZ_ROUTE)) return T.quiz;
+  if (within(path, STUDENT_GROUP_QUIZZES_ROUTE)) return T.quizzes;
   if (within(path, STUDENT_LESSON_ROUTE)) return T.lesson;
   if (within(path, STUDENT_GROUP_CONTENT_ROUTE)) return T.groupContent;
   if (path === STUDENT_HOME_ROUTE) return T.home;

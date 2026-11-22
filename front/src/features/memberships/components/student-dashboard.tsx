@@ -1,12 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowLeft, BookOpen, CheckCircle2, ChevronLeft, ChevronRight, Clock, FolderPlus, History, Info, KeyRound, RefreshCw, XCircle, type LucideIcon } from "lucide-react";
+import { ArrowLeft, BookOpen, CheckCircle2, ClipboardCheck, ChevronLeft, ChevronRight, Clock, FolderPlus, History, Info, KeyRound, RefreshCw, XCircle, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
 import { Alert, Button, ButtonLink, Input, Spinner } from "@/components/ui";
 import { studentGroupContentHref } from "@/features/content/content";
 import { CONTENT_COPY } from "@/features/content/copy";
+import { QUIZ_COPY } from "@/features/quizzes/copy";
+import { studentGroupQuizzesHref } from "@/features/quizzes/quizzes";
 import { ConfirmDialog } from "@/features/admin/components/confirm-dialog";
 import { useAuth } from "@/features/auth/components/auth-provider";
 import { fieldMessage, getErrorMessage } from "@/features/auth/messages";
@@ -350,6 +352,11 @@ function ApprovedCard({ membership, disabled, onLeave }: { membership: StudentMe
         <ButtonLink href={studentGroupContentHref(membership.group.id)} size="sm" className="min-h-11 bg-gradient-brand shadow-cta hover:brightness-110">
           <BookOpen aria-hidden="true" className="size-4" />
           {CONTENT_COPY.student.openContent}
+          <span className="sr-only">: {membership.group.name}</span>
+        </ButtonLink>
+        <ButtonLink href={studentGroupQuizzesHref(membership.group.id)} variant="outline" size="sm" className="min-h-11">
+          <ClipboardCheck aria-hidden="true" className="size-4" />
+          {QUIZ_COPY.student.openQuizzes}
           <span className="sr-only">: {membership.group.name}</span>
         </ButtonLink>
         <Button variant="outline" size="sm" className="min-h-11" disabled={disabled} onClick={onLeave}>

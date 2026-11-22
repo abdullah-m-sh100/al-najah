@@ -38,7 +38,7 @@ describe("AC-LANG-01 — the Arabic catalogues", () => {
     // 19 Sprint 1 server codes + 2 of the Sprint 2 teacher-approval contract §5 + 1 of the Sprint 3 groups
     // contract §I (SERVICE_UNAVAILABLE) + 6 of the Sprint 3 student/membership contract §P.5 + GROUP_CAPACITY_REACHED (§P.8)
     // + 11 of the Sprint 4 content contract §9 + NETWORK_ERROR + STUDENT_STATUS_CONFLICT (Sprint 4.5 P2, 04 §U)
-    assert.equal(Object.keys(API_ERROR_MESSAGES).length, 42);
+    assert.equal(Object.keys(API_ERROR_MESSAGES).length, 52);
     assert.equal(Object.keys(FIELD_ISSUE_MESSAGES).length, 13);
   });
 });

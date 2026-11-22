@@ -208,6 +208,17 @@ export const API_ERROR_CODES = [
   "ATTACHMENT_INVALID_FILE",
   "ATTACHMENT_DUPLICATE",
   "UPLOAD_INCOMPLETE",
+  // Sprint 5 quizzes contract §10 (quizzes, attempts, autosave).
+  "QUIZ_REVISION_CONFLICT",
+  "QUIZ_LOCKED",
+  "QUIZ_STATUS_CONFLICT",
+  "QUIZ_INVALID",
+  "QUIZ_WORKSPACE_UNSUPPORTED",
+  "QUIZ_NOT_OPEN",
+  "ATTEMPT_FINALIZED",
+  "ATTEMPT_EXPIRED",
+  "ATTEMPT_REVISION_CONFLICT",
+  "ATTEMPT_NOT_FINALIZED",
   "INTERNAL_SERVER_ERROR",
   "NETWORK_ERROR", // client-side only: fetch rejected / no response
 ] as const;

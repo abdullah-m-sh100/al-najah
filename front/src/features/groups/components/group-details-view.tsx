@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, ArrowRight, BookOpen, CalendarDays, Clock, Copy, KeyRound, Users } from "lucide-react";
+import { ArrowLeft, ArrowRight, BookOpen, CalendarDays, ClipboardCheck, Clock, Copy, KeyRound, Users } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -13,6 +13,8 @@ import { MEMBERSHIP_COPY } from "@/features/memberships/copy";
 import type { GroupCapacity } from "@/features/memberships/types";
 import { studentsHref } from "@/features/memberships/memberships";
 import { teacherLessonsHref } from "@/features/content/content";
+import { teacherQuizzesHref } from "@/features/quizzes/quizzes";
+import { QUIZ_COPY } from "@/features/quizzes/copy";
 import { CONTENT_COPY } from "@/features/content/copy";
 import { isApiError } from "@/lib/api-client";
 
@@ -118,6 +120,10 @@ function GroupRecord({ group }: { group: TeacherGroup }) {
           <ButtonLink href={teacherLessonsHref(group.id)} variant="outline" className="min-h-11 w-full sm:w-auto">
             <BookOpen aria-hidden="true" className="size-4" />
             {CONTENT_COPY.teacher.openLessons}
+          </ButtonLink>
+          <ButtonLink href={teacherQuizzesHref(group.id)} variant="outline" className="min-h-11 w-full sm:w-auto">
+            <ClipboardCheck aria-hidden="true" className="size-4" />
+            {QUIZ_COPY.teacher.openQuizzes}
           </ButtonLink>
           <ButtonLink href={studentsHref(group.id)} className="min-h-11 w-full bg-gradient-brand shadow-cta hover:brightness-110 sm:w-auto">
             <Users aria-hidden="true" className="size-4" />

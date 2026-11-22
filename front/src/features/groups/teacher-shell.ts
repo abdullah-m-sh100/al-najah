@@ -16,6 +16,11 @@ export const TEACHER_GROUP_STUDENTS_ROUTE = "/teacher/groups/students";
 export const TEACHER_GROUP_LESSONS_ROUTE = "/teacher/groups/lessons";
 export const TEACHER_LESSON_NEW_ROUTE = "/teacher/groups/lessons/new";
 export const TEACHER_LESSON_EDIT_ROUTE = "/teacher/groups/lessons/edit";
+/** Sprint 5: a group's quizzes (reached from the group, like its lessons). */
+export const TEACHER_GROUP_QUIZZES_ROUTE = "/teacher/groups/quizzes";
+export const TEACHER_QUIZ_NEW_ROUTE = "/teacher/groups/quizzes/new";
+export const TEACHER_QUIZ_EDIT_ROUTE = "/teacher/groups/quizzes/edit";
+export const TEACHER_QUIZ_RESULTS_ROUTE = "/teacher/groups/quizzes/results";
 /** The pending teacher's screen: no dashboard shell (that teacher has no dashboard yet). */
 export const TEACHER_PENDING_ROUTE = "/teacher/pending-approval";
 
@@ -43,6 +48,10 @@ export const TEACHER_SHELL_COPY = {
     lessons: "دروس المجموعة",
     lessonNew: "إضافة درس",
     lessonEdit: "إدارة الدرس",
+    quizzes: "اختبارات المجموعة",
+    quizNew: "إنشاء اختبار",
+    quizEdit: "تعديل الاختبار",
+    quizResults: "نتائج الاختبار",
     fallback: "لوحة المعلم",
   },
 } as const;
@@ -78,6 +87,10 @@ export function isTeacherNavActive(item: Pick<TeacherNavItem, "href">, pathname:
 export function teacherPageTitle(pathname: string): string {
   const path = pathOnly(pathname);
   const T = TEACHER_SHELL_COPY.titles;
+  if (within(path, TEACHER_QUIZ_NEW_ROUTE)) return T.quizNew;
+  if (within(path, TEACHER_QUIZ_EDIT_ROUTE)) return T.quizEdit;
+  if (within(path, TEACHER_QUIZ_RESULTS_ROUTE)) return T.quizResults;
+  if (within(path, TEACHER_GROUP_QUIZZES_ROUTE)) return T.quizzes;
   if (within(path, TEACHER_LESSON_NEW_ROUTE)) return T.lessonNew;
   if (within(path, TEACHER_LESSON_EDIT_ROUTE)) return T.lessonEdit;
   if (within(path, TEACHER_GROUP_LESSONS_ROUTE)) return T.lessons;
