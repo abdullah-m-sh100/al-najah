@@ -9,6 +9,7 @@ import { createApp, type AppOptions } from "../../src/app.js";
 import { createGroupCodeLimiters, createStudentRateLimiters, createTeacherGroupRateLimiters } from "../../src/middlewares/rate-limit.js";
 import { createMembershipsService, type MembershipsServiceOptions } from "../../src/modules/memberships/memberships.service.js";
 import { createContentModule, type ContentModuleOptions } from "../../src/modules/content/content.module.js";
+import { createQuizModule, type QuizModuleOptions } from "../../src/modules/quizzes/quiz.module.js";
 import { createMailMembershipNotifier } from "../../src/modules/memberships/membership-notifier.js";
 import { StudentProfile } from "../../src/modules/auth/models/student-profile.model.js";
 import { createAuthServices, type AuthServicesOptions } from "../../src/modules/auth/auth.routes.js";
@@ -48,10 +49,12 @@ export interface StudentHarnessOptions extends Omit<AuthServicesOptions, "mail" 
   memberships?: Omit<MembershipsServiceOptions, "now">;
   /** Sprint 4 content module options (its clock, limiter clock and a FRESH temporary storage folder are the harness's). */
   content?: Omit<ContentModuleOptions, "now" | "limiterNow">;
+  /** Sprint 5 quiz module options (its clock and limiter clock are the harness's). */
+  quizzes?: Omit<QuizModuleOptions, "now" | "limiterNow">;
 }
 
 export function studentHarness(options: StudentHarnessOptions = {}) {
-  const { app: appOptions = {}, memberships: membershipOptions = {}, content: contentOptions = {}, ...authOptions } = options;
+  const { app: appOptions = {}, memberships: membershipOptions = {}, content: contentOptions = {}, quizzes: quizOptions = {}, ...authOptions } = options;
   const clock = fakeClock();
   let limiterMs = 0;
   const sessions = serviceWithClock({ now: clock.now });
@@ -62,9 +65,11 @@ export function studentHarness(options: StudentHarnessOptions = {}) {
   const memberships = createMembershipsService({ now: clock.now, notify: createMailMembershipNotifier(mail, `${ORIGIN}/login`), ...membershipOptions });
   const storageDir = contentOptions.storageDir ?? mkdtempSync(join(tmpdir(), "alnajah-test-storage-"));
   const content = createContentModule({ now: clock.now, limiterNow: limiterClock, ...contentOptions, storageDir });
+  const quizzes = createQuizModule({ now: clock.now, limiterNow: limiterClock, ...quizOptions });
   const app = createApp({
     auth,
     content,
+    quizzes,
     groupCodeLimiters: createGroupCodeLimiters(limiterClock),
     authRateLimiterNow: limiterClock,
     memberships,
@@ -78,6 +83,7 @@ export function studentHarness(options: StudentHarnessOptions = {}) {
     auth,
     memberships,
     content,
+    quizzes,
     storageDir,
     mail,
     clock,
