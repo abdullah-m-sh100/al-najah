@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowLeft, BookOpen, CheckCircle2, ClipboardCheck, ChevronLeft, ChevronRight, Clock, FolderPlus, History, Info, KeyRound, RefreshCw, XCircle, type LucideIcon } from "lucide-react";
+import { ArrowLeft, BookOpen, CheckCircle2, ClipboardCheck, ClipboardList, ChevronLeft, ChevronRight, Clock, FolderPlus, History, Info, KeyRound, MessageCircleQuestion, RefreshCw, XCircle, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
 import { Alert, Button, ButtonLink, Input, Spinner } from "@/components/ui";
@@ -9,6 +9,10 @@ import { studentGroupContentHref } from "@/features/content/content";
 import { CONTENT_COPY } from "@/features/content/copy";
 import { QUIZ_COPY } from "@/features/quizzes/copy";
 import { studentGroupQuizzesHref } from "@/features/quizzes/quizzes";
+import { studentGroupAssignmentsHref } from "@/features/assignments/assignments";
+import { ASSIGNMENT_COPY } from "@/features/assignments/copy";
+import { studentGroupQaHref } from "@/features/qa/qa";
+import { QA_COPY } from "@/features/qa/copy";
 import { ConfirmDialog } from "@/features/admin/components/confirm-dialog";
 import { useAuth } from "@/features/auth/components/auth-provider";
 import { fieldMessage, getErrorMessage } from "@/features/auth/messages";
@@ -357,6 +361,16 @@ function ApprovedCard({ membership, disabled, onLeave }: { membership: StudentMe
         <ButtonLink href={studentGroupQuizzesHref(membership.group.id)} variant="outline" size="sm" className="min-h-11">
           <ClipboardCheck aria-hidden="true" className="size-4" />
           {QUIZ_COPY.student.openQuizzes}
+          <span className="sr-only">: {membership.group.name}</span>
+        </ButtonLink>
+        <ButtonLink href={studentGroupAssignmentsHref(membership.group.id)} variant="outline" size="sm" className="min-h-11">
+          <ClipboardList aria-hidden="true" className="size-4" />
+          {ASSIGNMENT_COPY.student.openAssignments}
+          <span className="sr-only">: {membership.group.name}</span>
+        </ButtonLink>
+        <ButtonLink href={studentGroupQaHref(membership.group.id)} variant="outline" size="sm" className="min-h-11">
+          <MessageCircleQuestion aria-hidden="true" className="size-4" />
+          {QA_COPY.student.openQa}
           <span className="sr-only">: {membership.group.name}</span>
         </ButtonLink>
         <Button variant="outline" size="sm" className="min-h-11" disabled={disabled} onClick={onLeave}>

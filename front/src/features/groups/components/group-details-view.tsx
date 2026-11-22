@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, ArrowRight, BookOpen, CalendarDays, ClipboardCheck, Clock, Copy, KeyRound, Users } from "lucide-react";
+import { ArrowLeft, ArrowRight, BookOpen, CalendarDays, ClipboardCheck, ClipboardList, Clock, Copy, KeyRound, MessageCircleQuestion, Users } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -15,6 +15,10 @@ import { studentsHref } from "@/features/memberships/memberships";
 import { teacherLessonsHref } from "@/features/content/content";
 import { teacherQuizzesHref } from "@/features/quizzes/quizzes";
 import { QUIZ_COPY } from "@/features/quizzes/copy";
+import { teacherAssignmentsHref } from "@/features/assignments/assignments";
+import { ASSIGNMENT_COPY } from "@/features/assignments/copy";
+import { teacherQaHref } from "@/features/qa/qa";
+import { QA_COPY } from "@/features/qa/copy";
 import { CONTENT_COPY } from "@/features/content/copy";
 import { isApiError } from "@/lib/api-client";
 
@@ -124,6 +128,14 @@ function GroupRecord({ group }: { group: TeacherGroup }) {
           <ButtonLink href={teacherQuizzesHref(group.id)} variant="outline" className="min-h-11 w-full sm:w-auto">
             <ClipboardCheck aria-hidden="true" className="size-4" />
             {QUIZ_COPY.teacher.openQuizzes}
+          </ButtonLink>
+          <ButtonLink href={teacherAssignmentsHref(group.id)} variant="outline" className="min-h-11 w-full sm:w-auto">
+            <ClipboardList aria-hidden="true" className="size-4" />
+            {ASSIGNMENT_COPY.teacher.openAssignments}
+          </ButtonLink>
+          <ButtonLink href={teacherQaHref(group.id)} variant="outline" className="min-h-11 w-full sm:w-auto">
+            <MessageCircleQuestion aria-hidden="true" className="size-4" />
+            {QA_COPY.teacher.openQa}
           </ButtonLink>
           <ButtonLink href={studentsHref(group.id)} className="min-h-11 w-full bg-gradient-brand shadow-cta hover:brightness-110 sm:w-auto">
             <Users aria-hidden="true" className="size-4" />

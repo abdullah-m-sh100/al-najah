@@ -99,10 +99,26 @@ export function normalizeDetails(code: ApiErrorCode, raw: unknown): ApiError["de
     }
     case "LESSON_REVISION_CONFLICT":
     case "QUIZ_REVISION_CONFLICT":
-    case "ATTEMPT_REVISION_CONFLICT": {
+    case "ATTEMPT_REVISION_CONFLICT":
+    case "ASSIGNMENT_REVISION_CONFLICT":
+    case "SUBMISSION_REVISION_CONFLICT":
+    case "QA_POST_REVISION_CONFLICT": {
       if (!isRecord(raw) || typeof raw.revision !== "number") return undefined;
       return { revision: raw.revision } as unknown as ApiError["details"];
     }
+    case "GRADE_REVISION_CONFLICT": {
+      if (!isRecord(raw) || typeof raw.gradeRevision !== "number") return undefined;
+      return { gradeRevision: raw.gradeRevision } as unknown as ApiError["details"];
+    }
+    case "SUBMISSION_INVALID": {
+      if (!isRecord(raw) || typeof raw.reason !== "string") return undefined;
+      return { reason: raw.reason } as unknown as ApiError["details"];
+    }
+    case "ASSIGNMENT_CLOSED": {
+      if (!isRecord(raw)) return undefined;
+      return { dueAt: typeof raw.dueAt === "string" ? raw.dueAt : null } as unknown as ApiError["details"];
+    }
+    case "ASSIGNMENT_STATUS_CONFLICT":
     case "QUIZ_STATUS_CONFLICT": {
       if (!isRecord(raw) || typeof raw.status !== "string") return undefined;
       return { status: raw.status } as unknown as ApiError["details"];

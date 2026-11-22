@@ -21,6 +21,13 @@ export const TEACHER_GROUP_QUIZZES_ROUTE = "/teacher/groups/quizzes";
 export const TEACHER_QUIZ_NEW_ROUTE = "/teacher/groups/quizzes/new";
 export const TEACHER_QUIZ_EDIT_ROUTE = "/teacher/groups/quizzes/edit";
 export const TEACHER_QUIZ_RESULTS_ROUTE = "/teacher/groups/quizzes/results";
+/** Sprint 6: a group's assignments and its private Q&A inbox (reached from the group, like its lessons and quizzes). */
+export const TEACHER_GROUP_ASSIGNMENTS_ROUTE = "/teacher/groups/assignments";
+export const TEACHER_ASSIGNMENT_NEW_ROUTE = "/teacher/groups/assignments/new";
+export const TEACHER_ASSIGNMENT_EDIT_ROUTE = "/teacher/groups/assignments/edit";
+export const TEACHER_ASSIGNMENT_RESULTS_ROUTE = "/teacher/groups/assignments/results";
+export const TEACHER_GROUP_QA_ROUTE = "/teacher/groups/qa";
+export const TEACHER_QA_THREAD_ROUTE = "/teacher/groups/qa/thread";
 /** The pending teacher's screen: no dashboard shell (that teacher has no dashboard yet). */
 export const TEACHER_PENDING_ROUTE = "/teacher/pending-approval";
 
@@ -52,6 +59,12 @@ export const TEACHER_SHELL_COPY = {
     quizNew: "إنشاء اختبار",
     quizEdit: "تعديل الاختبار",
     quizResults: "نتائج الاختبار",
+    assignments: "واجبات المجموعة",
+    assignmentNew: "إنشاء واجب",
+    assignmentEdit: "تعديل الواجب",
+    assignmentResults: "تسليمات الواجب",
+    qa: "أسئلة الطلاب",
+    qaThread: "محادثة الطالب",
     fallback: "لوحة المعلم",
   },
 } as const;
@@ -87,6 +100,12 @@ export function isTeacherNavActive(item: Pick<TeacherNavItem, "href">, pathname:
 export function teacherPageTitle(pathname: string): string {
   const path = pathOnly(pathname);
   const T = TEACHER_SHELL_COPY.titles;
+  if (within(path, TEACHER_ASSIGNMENT_NEW_ROUTE)) return T.assignmentNew;
+  if (within(path, TEACHER_ASSIGNMENT_EDIT_ROUTE)) return T.assignmentEdit;
+  if (within(path, TEACHER_ASSIGNMENT_RESULTS_ROUTE)) return T.assignmentResults;
+  if (within(path, TEACHER_GROUP_ASSIGNMENTS_ROUTE)) return T.assignments;
+  if (within(path, TEACHER_QA_THREAD_ROUTE)) return T.qaThread;
+  if (within(path, TEACHER_GROUP_QA_ROUTE)) return T.qa;
   if (within(path, TEACHER_QUIZ_NEW_ROUTE)) return T.quizNew;
   if (within(path, TEACHER_QUIZ_EDIT_ROUTE)) return T.quizEdit;
   if (within(path, TEACHER_QUIZ_RESULTS_ROUTE)) return T.quizResults;
