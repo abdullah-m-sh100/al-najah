@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, ArrowRight, BookOpen, CalendarDays, ClipboardCheck, ClipboardList, Clock, Copy, KeyRound, MessageCircleQuestion, Users } from "lucide-react";
+import { ArrowLeft, ArrowRight, BookOpen, CalendarDays, ClipboardCheck, ClipboardList, Clock, Copy, KeyRound, Megaphone, MessageCircleQuestion, Users } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -136,6 +136,10 @@ function GroupRecord({ group }: { group: TeacherGroup }) {
           <ButtonLink href={teacherQaHref(group.id)} variant="outline" className="min-h-11 w-full sm:w-auto">
             <MessageCircleQuestion aria-hidden="true" className="size-4" />
             {QA_COPY.teacher.openQa}
+          </ButtonLink>
+          <ButtonLink href={`/teacher/groups/announcements?id=${encodeURIComponent(group.id)}`} variant="outline" className="min-h-11 w-full sm:w-auto">
+            <Megaphone aria-hidden="true" className="size-4" />
+            الإعلانات
           </ButtonLink>
           <ButtonLink href={studentsHref(group.id)} className="min-h-11 w-full bg-gradient-brand shadow-cta hover:brightness-110 sm:w-auto">
             <Users aria-hidden="true" className="size-4" />

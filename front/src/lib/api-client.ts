@@ -102,7 +102,8 @@ export function normalizeDetails(code: ApiErrorCode, raw: unknown): ApiError["de
     case "ATTEMPT_REVISION_CONFLICT":
     case "ASSIGNMENT_REVISION_CONFLICT":
     case "SUBMISSION_REVISION_CONFLICT":
-    case "QA_POST_REVISION_CONFLICT": {
+    case "QA_POST_REVISION_CONFLICT":
+    case "ANNOUNCEMENT_REVISION_CONFLICT": {
       if (!isRecord(raw) || typeof raw.revision !== "number") return undefined;
       return { revision: raw.revision } as unknown as ApiError["details"];
     }

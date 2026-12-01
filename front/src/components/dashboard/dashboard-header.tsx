@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils";
 
 import { DashboardIdentity } from "./dashboard-identity";
 import { DashboardSearch } from "./dashboard-search";
+import { NotificationsPopover } from "@/features/notifications/components/notifications-popover";
 import type { DashboardConfig } from "./types";
 
 const iconButton =
@@ -108,6 +109,7 @@ export function DashboardHeader({
             {searchOpen ? <X aria-hidden="true" className="size-5" /> : <Search aria-hidden="true" className="size-5" />}
           </button>
           )}
+          <NotificationsPopover />
           <DashboardIdentity roleLabel={config.roleLabel} />
         </div>
       </div>

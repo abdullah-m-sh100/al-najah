@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowLeft, BookOpen, CheckCircle2, ClipboardCheck, ClipboardList, ChevronLeft, ChevronRight, Clock, FolderPlus, History, Info, KeyRound, MessageCircleQuestion, RefreshCw, XCircle, type LucideIcon } from "lucide-react";
+import { ArrowLeft, BookOpen, CheckCircle2, ClipboardCheck, ClipboardList, ChevronLeft, ChevronRight, Clock, FolderPlus, History, Info, KeyRound, Megaphone, MessageCircleQuestion, RefreshCw, XCircle, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
 import { Alert, Button, ButtonLink, Input, Spinner } from "@/components/ui";
@@ -371,6 +371,11 @@ function ApprovedCard({ membership, disabled, onLeave }: { membership: StudentMe
         <ButtonLink href={studentGroupQaHref(membership.group.id)} variant="outline" size="sm" className="min-h-11">
           <MessageCircleQuestion aria-hidden="true" className="size-4" />
           {QA_COPY.student.openQa}
+          <span className="sr-only">: {membership.group.name}</span>
+        </ButtonLink>
+        <ButtonLink href={`/student/groups/announcements?id=${encodeURIComponent(membership.group.id)}`} variant="outline" size="sm" className="min-h-11">
+          <Megaphone aria-hidden="true" className="size-4" />
+          الإعلانات
           <span className="sr-only">: {membership.group.name}</span>
         </ButtonLink>
         <Button variant="outline" size="sm" className="min-h-11" disabled={disabled} onClick={onLeave}>

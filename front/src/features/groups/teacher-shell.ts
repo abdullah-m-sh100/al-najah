@@ -28,6 +28,11 @@ export const TEACHER_ASSIGNMENT_EDIT_ROUTE = "/teacher/groups/assignments/edit";
 export const TEACHER_ASSIGNMENT_RESULTS_ROUTE = "/teacher/groups/assignments/results";
 export const TEACHER_GROUP_QA_ROUTE = "/teacher/groups/qa";
 export const TEACHER_QA_THREAD_ROUTE = "/teacher/groups/qa/thread";
+/** Sprint 7: announcements and notifications */
+export const TEACHER_GROUP_ANNOUNCEMENTS_ROUTE = "/teacher/groups/announcements";
+export const TEACHER_ANNOUNCEMENT_NEW_ROUTE = "/teacher/groups/announcements/new";
+export const TEACHER_ANNOUNCEMENT_EDIT_ROUTE = "/teacher/groups/announcements/edit";
+export const TEACHER_NOTIFICATIONS_ROUTE = "/teacher/notifications";
 /** The pending teacher's screen: no dashboard shell (that teacher has no dashboard yet). */
 export const TEACHER_PENDING_ROUTE = "/teacher/pending-approval";
 
@@ -65,6 +70,10 @@ export const TEACHER_SHELL_COPY = {
     assignmentResults: "تسليمات الواجب",
     qa: "أسئلة الطلاب",
     qaThread: "محادثة الطالب",
+    announcements: "إعلانات المجموعة",
+    announcementNew: "إعلان جديد",
+    announcementEdit: "تعديل الإعلان",
+    notifications: "الإشعارات",
     fallback: "لوحة المعلم",
   },
 } as const;
@@ -104,6 +113,10 @@ export function teacherPageTitle(pathname: string): string {
   if (within(path, TEACHER_ASSIGNMENT_EDIT_ROUTE)) return T.assignmentEdit;
   if (within(path, TEACHER_ASSIGNMENT_RESULTS_ROUTE)) return T.assignmentResults;
   if (within(path, TEACHER_GROUP_ASSIGNMENTS_ROUTE)) return T.assignments;
+  if (within(path, TEACHER_ANNOUNCEMENT_NEW_ROUTE)) return T.announcementNew;
+  if (within(path, TEACHER_ANNOUNCEMENT_EDIT_ROUTE)) return T.announcementEdit;
+  if (within(path, TEACHER_GROUP_ANNOUNCEMENTS_ROUTE)) return T.announcements;
+  if (within(path, TEACHER_NOTIFICATIONS_ROUTE)) return T.notifications;
   if (within(path, TEACHER_QA_THREAD_ROUTE)) return T.qaThread;
   if (within(path, TEACHER_GROUP_QA_ROUTE)) return T.qa;
   if (within(path, TEACHER_QUIZ_NEW_ROUTE)) return T.quizNew;

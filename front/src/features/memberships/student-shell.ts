@@ -17,11 +17,22 @@ export const STUDENT_GROUP_ASSIGNMENTS_ROUTE = "/student/groups/assignments";
 export const STUDENT_ASSIGNMENT_ROUTE = "/student/assignments/view";
 export const STUDENT_GROUP_QA_ROUTE = "/student/groups/qa";
 export const STUDENT_QA_THREAD_ROUTE = "/student/qa/thread";
+/** Sprint 7: announcements and notifications */
+export const STUDENT_GROUP_ANNOUNCEMENTS_ROUTE = "/student/groups/announcements";
+export const STUDENT_NOTIFICATIONS_ROUTE = "/student/notifications";
 /** Sprint 5: a group's quizzes and the three quiz pages (all belong to one of the student's groups). */
 export const STUDENT_GROUP_QUIZZES_ROUTE = "/student/groups/quizzes";
 export const STUDENT_QUIZ_ROUTE = "/student/quizzes/view";
 export const STUDENT_QUIZ_TAKE_ROUTE = "/student/quizzes/take";
 export const STUDENT_QUIZ_RESULT_ROUTE = "/student/quizzes/result";
+
+export const STUDENT_ROUTES = {
+  dashboard: STUDENT_HOME_ROUTE,
+  home: STUDENT_HOME_ROUTE,
+  groupContent: STUDENT_GROUP_CONTENT_ROUTE,
+  announcements: STUDENT_GROUP_ANNOUNCEMENTS_ROUTE,
+  notifications: STUDENT_NOTIFICATIONS_ROUTE,
+} as const;
 
 /** Anchors of the student home page (ids of its sections). */
 export const STUDENT_GROUPS_ANCHOR = "my-groups";
@@ -47,6 +58,8 @@ export const STUDENT_SHELL_COPY = {
     assignment: "الواجب",
     qa: "اسأل المعلم",
     qaThread: "محادثتك مع المعلم",
+    announcements: "إعلانات المجموعة",
+    notifications: "الإشعارات",
     fallback: "لوحة الطالب",
   },
   nav: {
@@ -97,6 +110,8 @@ export function studentPageTitle(pathname: string): string {
   const T = STUDENT_SHELL_COPY.titles;
   if (within(path, STUDENT_ASSIGNMENT_ROUTE)) return T.assignment;
   if (within(path, STUDENT_GROUP_ASSIGNMENTS_ROUTE)) return T.assignments;
+  if (within(path, STUDENT_GROUP_ANNOUNCEMENTS_ROUTE)) return T.announcements;
+  if (within(path, STUDENT_NOTIFICATIONS_ROUTE)) return T.notifications;
   if (within(path, STUDENT_QA_THREAD_ROUTE)) return T.qaThread;
   if (within(path, STUDENT_GROUP_QA_ROUTE)) return T.qa;
   if (within(path, STUDENT_QUIZ_TAKE_ROUTE)) return T.quizTake;

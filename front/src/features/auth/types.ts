@@ -235,6 +235,10 @@ export const API_ERROR_CODES = [
   "SUBMISSION_UPLOAD_INCOMPLETE",
   "QA_WORKSPACE_UNSUPPORTED",
   "QA_POST_REVISION_CONFLICT",
+  // Sprint 7 contract (announcements & in-app notifications).
+  "ANNOUNCEMENT_WORKSPACE_UNSUPPORTED",
+  "ANNOUNCEMENT_REVISION_CONFLICT",
+  "ANNOUNCEMENT_ALREADY_PUBLISHED",
   "INTERNAL_SERVER_ERROR",
   "NETWORK_ERROR", // client-side only: fetch rejected / no response
 ] as const;
