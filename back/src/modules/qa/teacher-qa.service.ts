@@ -16,6 +16,7 @@ import { addPost, createThread, editOwnPost, listPosts, postCounts, softDeletePo
 import type { EditPostInput, PostBodyInput, TeacherCreateThreadInput } from "./qa.schemas.js";
 import { QaPost, type QaPostLean } from "./models/qa-post.model.js";
 import { QaThread, type QaThreadLean } from "./models/qa-thread.model.js";
+import { notifyGroupEvent, type NotificationDispatcher } from "../notifications/notification-dispatcher.js";
 
 /**
  * The teacher's side of the private Q&A (contract §9). A teacher reaches a thread only through `teacherId` (the stored
@@ -49,6 +50,7 @@ export interface TeacherQaService {
 export interface TeacherQaServiceOptions {
   now?: Clock;
   ensureIndexes?: () => Promise<void>;
+  notifier?: NotificationDispatcher;
 }
 
 const MINE = { schemaVersion: QA_SCHEMA_VERSION } as const;
@@ -56,6 +58,7 @@ const MINE = { schemaVersion: QA_SCHEMA_VERSION } as const;
 export function createTeacherQaService(options: TeacherQaServiceOptions = {}): TeacherQaService {
   const now = options.now ?? systemClock;
   const ensureIndexes = options.ensureIndexes ?? createQaIndexGuard();
+  const notifier = options.notifier;
 
   async function ownedThread(teacherId: Types.ObjectId, threadId: string): Promise<QaThreadLean> {
     const thread = await QaThread.findOne({ _id: new Types.ObjectId(threadId), teacherId, ...MINE }).lean<QaThreadLean>();
@@ -128,7 +131,16 @@ export function createTeacherQaService(options: TeacherQaServiceOptions = {}): T
       await ensureIndexes();
       const thread = await ownedThread(teacherId, threadId);
       if (thread.deletedAt !== null) throw threadNotFound();
-      return toPost(await addPost(thread, teacherId, "teacher", input.body, now()), teacherId);
+      const post = await addPost(thread, teacherId, "teacher", input.body, now());
+      await notifyGroupEvent(notifier, thread.groupId, (groupName) => ({
+        type: "qa_reply_received",
+        threadId: thread._id,
+        postId: post._id,
+        groupId: thread.groupId,
+        groupName,
+        studentId: thread.studentId,
+      }));
+      return toPost(post, teacherId);
     },
 
     async editPost(teacherId, postId, input) {

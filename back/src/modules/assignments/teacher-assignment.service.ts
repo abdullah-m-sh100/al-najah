@@ -36,6 +36,7 @@ import type { CreateAssignmentInput, GradeInput, UpdateAssignmentInput } from ".
 import { Assignment, type AssignmentLean } from "./models/assignment.model.js";
 import { Submission, type SubmissionLean } from "./models/submission.model.js";
 import { AppError } from "../../utils/app-error.js";
+import { notifyGroupEvent, type NotificationDispatcher } from "../notifications/notification-dispatcher.js";
 
 /**
  * Teacher assignment management and grading (contract §5–§8, §10). Ownership: `teacherId` from the session in every
@@ -77,6 +78,7 @@ export interface TeacherAssignmentService {
 export interface TeacherAssignmentServiceOptions {
   now?: Clock;
   ensureIndexes?: () => Promise<void>;
+  notifier?: NotificationDispatcher;
 }
 
 const MINE = { schemaVersion: ASSIGNMENT_SCHEMA_VERSION } as const;
@@ -103,6 +105,7 @@ async function participationOf(assignmentIds: Types.ObjectId[]): Promise<Map<str
 export function createTeacherAssignmentService(options: TeacherAssignmentServiceOptions = {}): TeacherAssignmentService {
   const now = options.now ?? systemClock;
   const ensureIndexes = options.ensureIndexes ?? createAssignmentIndexGuard();
+  const notifier = options.notifier;
 
   const members = (groupId: Types.ObjectId) => Membership.countDocuments({ groupId, status: "approved", schemaVersion: MEMBERSHIP_SCHEMA_VERSION });
 
@@ -197,6 +200,14 @@ export function createTeacherAssignmentService(options: TeacherAssignmentService
         throw assignmentRevisionConflict(current.revision);
       }
       logger.info(`assignments.published assignmentId=${assignmentId} teacherId=${teacherId.toString()}`);
+      await notifyGroupEvent(notifier, published.groupId, (groupName) => ({
+        type: "assignment_published",
+        assignmentId: published._id,
+        groupId: published.groupId,
+        groupName,
+        teacherId,
+        title: published.title,
+      }));
       return view(published, at);
     },
 
@@ -248,6 +259,18 @@ export function createTeacherAssignmentService(options: TeacherAssignmentService
         throw gradeRevisionConflict(current.gradeRevision);
       }
       logger.info(`assignments.graded assignmentId=${assignmentId} teacherId=${teacherId.toString()}`);
+      // The FIRST grade only (S7-06): a later correction notifies nobody.
+      if (input.gradeRevision === 0) {
+        await notifyGroupEvent(notifier, assignment.groupId, (groupName) => ({
+          type: "assignment_graded",
+          submissionId: graded._id,
+          assignmentId: assignment._id,
+          assignmentTitle: assignment.title,
+          groupId: assignment.groupId,
+          groupName,
+          studentId: graded.studentId,
+        }));
+      }
       return toTeacherSubmission(graded, await nameOf(graded.studentId), assignment.maxScore);
     },
 

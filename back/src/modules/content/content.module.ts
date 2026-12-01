@@ -8,6 +8,7 @@ import { configuredStorageDir, createContentRateLimiters, type ContentRateLimite
 import { createPdfUploadService, type PdfUploadService } from "./pdf-upload.service.js";
 import { createStudentContentService, type StudentContentService } from "./student-content.service.js";
 import { createTeacherContentService, type TeacherContentService } from "./teacher-content.service.js";
+import type { NotificationDispatcher } from "../notifications/notification-dispatcher.js";
 
 /** `back/.local-storage`, wherever this file runs from (`src/modules/content` or `dist/modules/content`). */
 export const defaultStorageDir = (): string => resolve(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", ".local-storage");
@@ -28,6 +29,7 @@ export interface ContentModuleOptions {
   ensureIndexes?: () => Promise<void>;
   limiterNow?: () => number;
   maxBytes?: number;
+  notifier?: NotificationDispatcher;
 }
 
 export function createContentModule(options: ContentModuleOptions = {}): ContentModule {
@@ -36,7 +38,7 @@ export function createContentModule(options: ContentModuleOptions = {}): Content
   const clock = options.now ? { now: options.now } : {};
   return {
     storage,
-    teacher: createTeacherContentService({ ...clock, ensureIndexes }),
+    teacher: createTeacherContentService({ ...clock, ensureIndexes, notifier: options.notifier }),
     student: createStudentContentService(),
     uploads: createPdfUploadService({ storage, ...clock, ensureIndexes, ...(options.maxBytes ? { maxBytes: options.maxBytes } : {}) }),
     limits: createContentRateLimiters(options.limiterNow),

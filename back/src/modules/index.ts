@@ -18,6 +18,11 @@ import { createStudentQaRouter, registerTeacherQaRoutes } from "./qa/qa.routes.j
 import { createQuizModule, type QuizModule } from "./quizzes/quiz.module.js";
 import { createStudentQuizRouter, registerTeacherQuizRoutes } from "./quizzes/quiz.routes.js";
 import { createContentUploadRouter, registerStudentContentRoutes, registerTeacherContentRoutes } from "./content/content.routes.js";
+import { createAnnouncementModule, type AnnouncementModule } from "./announcements/announcement.module.js";
+import { registerStudentAnnouncementRoutes, registerTeacherAnnouncementRoutes } from "./announcements/announcement.routes.js";
+import { createNotificationModule, type NotificationModule } from "./notifications/notification.module.js";
+import { createStudentNotificationRouter, registerNotificationRoutes } from "./notifications/notification.routes.js";
+import { notifyGroupEvent } from "./notifications/notification-dispatcher.js";
 import { env } from "../config/env.js";
 import { buildLoginUrl, createMailService } from "./mail/mail.service.js";
 import { createMailMembershipNotifier } from "./memberships/membership-notifier.js";
@@ -36,23 +41,46 @@ export function createApiV1Router(
   adminLimits?: AdminRateLimiters,
   teacher: { groups?: TeacherGroupsService; limits?: TeacherGroupRateLimiters } = {},
   student: { memberships?: MembershipsService; limits?: StudentRateLimiters; codeLimits?: GroupCodeLimiters } = {},
-  content: ContentModule = createContentModule(),
+  content?: ContentModule,
   adminStudents?: AdminStudentsService,
   adminStudentStatus?: AdminStudentStatusService,
   adminAudit?: AuditService,
-  quizzes: QuizModule = createQuizModule(),
-  assignments: AssignmentModule = createAssignmentModule(),
-  qa: QaModule = createQaModule(),
+  quizzes?: QuizModule,
+  assignments?: AssignmentModule,
+  qa?: QaModule,
+  announcements?: AnnouncementModule,
+  notifications?: NotificationModule,
 ): Router {
+  const notif = notifications ?? createNotificationModule();
+  const ann = announcements ?? createAnnouncementModule(notif.dispatcher);
+  const actualContent = content ?? createContentModule({ notifier: notif.dispatcher });
+  const actualQuizzes = quizzes ?? createQuizModule({ notifier: notif.dispatcher });
+  const actualAssignments = assignments ?? createAssignmentModule({ notifier: notif.dispatcher });
+  const actualQa = qa ?? createQaModule({ notifier: notif.dispatcher });
+
   // ONE audit service for the whole admin API: the student status actions (strict: 503 without the index), the teacher
   // decisions (best effort) and the log reading share it, so they share one readiness answer.
   const audit = adminAudit ?? createAuditService();
   const teacherApproval = teachers ?? createTeacherApprovalService({ sessions: auth.sessions, audit });
   // ONE memberships service for both sides, so a teacher decision and a student action share the same rules.
+  const mailNotifier = createMailMembershipNotifier(createMailService(env.NODE_ENV, { localOutbox: env.MAIL_LOCAL_OUTBOX }), buildLoginUrl(env.FRONTEND_URL));
   const memberships =
     student.memberships ??
     createMembershipsService({
-      notify: createMailMembershipNotifier(createMailService(env.NODE_ENV, { localOutbox: env.MAIL_LOCAL_OUTBOX }), buildLoginUrl(env.FRONTEND_URL)),
+      // The in-app notification first (it never throws), then the Sprint 3 decision email, whose failure still reaches the
+      // memberships service and is logged there.
+      notify: async (event) => {
+        if (event.decision === "approved") {
+          await notifyGroupEvent(notif.dispatcher, event.groupId, (groupName) => ({
+            type: "membership_approved",
+            membershipId: event.membershipId,
+            groupId: event.groupId,
+            groupName,
+            studentId: event.studentId,
+          }));
+        }
+        await mailNotifier(event);
+      },
     });
   const router = Router();
   router.use("/health", healthRouter);
@@ -63,22 +91,29 @@ export function createApiV1Router(
   router.use("/admin", createAdminRouter(auth.auth, teacherApproval, adminLimits, directory, studentStatus, audit));
   // Sprint 4: content routes are added to the same routers, so they inherit the auth chain and the read budgets.
   const teacherRouter = createTeacherRouter(auth.auth, teacher.groups ?? createTeacherGroupsService(), teacher.limits, memberships);
-  registerTeacherContentRoutes(teacherRouter, content.teacher, content.uploads, content.storage, content.limits);
+  registerTeacherContentRoutes(teacherRouter, actualContent.teacher, actualContent.uploads, actualContent.storage, actualContent.limits);
   // Sprint 5: quiz routes. The teacher ones join the teacher router; the student ones have their own router, mounted FIRST so
   // the Sprint 3 student router's 30-per-hour join/leave budget never throttles autosave (contract §10).
-  registerTeacherQuizRoutes(teacherRouter, quizzes.teacher, quizzes.limits);
+  registerTeacherQuizRoutes(teacherRouter, actualQuizzes.teacher, actualQuizzes.limits);
   // Sprint 6: assignments, submissions and the private Q&A — same pattern (teacher routes on the teacher router, student routes on
   // their own routers mounted BEFORE the Sprint 3 student router, the PDF upload on its own raw-body mount).
-  registerTeacherAssignmentRoutes(teacherRouter, assignments.teacher, assignments.storage, assignments.limits);
-  registerTeacherQaRoutes(teacherRouter, qa.teacher, qa.limits);
+  registerTeacherAssignmentRoutes(teacherRouter, actualAssignments.teacher, actualAssignments.storage, actualAssignments.limits);
+  registerTeacherQaRoutes(teacherRouter, actualQa.teacher, actualQa.limits);
+  // Sprint 7: announcements & notifications
+  registerTeacherAnnouncementRoutes(teacherRouter, ann.service, ann.limits);
+  registerNotificationRoutes(teacherRouter, notif.service, notif.limits);
+
   const studentRouter = createStudentRouter(auth.auth, memberships, student.limits, student.codeLimits ?? authOptions.groupCode);
-  registerStudentContentRoutes(studentRouter, content.student, content.storage);
+  registerStudentContentRoutes(studentRouter, actualContent.student, actualContent.storage);
+  registerStudentAnnouncementRoutes(studentRouter, ann.service, ann.limits);
+
   router.use("/teacher", teacherRouter);
-  router.use("/student/quizzes", createStudentQuizRouter(auth.auth, quizzes.student, quizzes.limits));
-  router.use("/student/assignments", createStudentAssignmentRouter(auth.auth, assignments.student, assignments.storage, assignments.limits));
-  router.use("/student/qa", createStudentQaRouter(auth.auth, qa.student, qa.limits));
+  router.use("/student/quizzes", createStudentQuizRouter(auth.auth, actualQuizzes.student, actualQuizzes.limits));
+  router.use("/student/assignments", createStudentAssignmentRouter(auth.auth, actualAssignments.student, actualAssignments.storage, actualAssignments.limits));
+  router.use("/student/qa", createStudentQaRouter(auth.auth, actualQa.student, actualQa.limits));
+  router.use("/student/notifications", createStudentNotificationRouter(auth.auth, notif.service, notif.limits));
   router.use("/student", studentRouter);
-  router.use("/content-uploads", createContentUploadRouter(auth.auth, content.uploads, content.limits));
-  router.use("/submission-uploads", createSubmissionUploadRouter(auth.auth, assignments.uploads, assignments.limits));
+  router.use("/content-uploads", createContentUploadRouter(auth.auth, actualContent.uploads, actualContent.limits));
+  router.use("/submission-uploads", createSubmissionUploadRouter(auth.auth, actualAssignments.uploads, actualAssignments.limits));
   return router;
 }

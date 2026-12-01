@@ -350,7 +350,11 @@ describe("AC-CSRF-09: GET allow-list", () => {
   // submissions (list, detail, the student's PDF) and the private Q&A inbox/thread, and the student's own GET /student/assignments
   // (list, /:id, /:id/submission/file) and GET /student/qa/threads (list, /:id) - twelve read-only routes, session and role required,
   // every record served only to its owner.
+  // Sprint 7 contract section 7: announcements and notifications read routes (teacher group announcements, announcement detail,
+  // student announcements list and detail, the teacher notifications list and unread count, and the student's own
+  // GET /student/notifications (/, /unread-count) router).
   const ALLOWED_GET_ROUTES = [
+    "2:/",
     "2:/",
     "2:/",
     "2:/",
@@ -359,6 +363,8 @@ describe("AC-CSRF-09: GET allow-list", () => {
     "2:/:id/attempt",
     "2:/:id/result",
     "2:/:id/submission/file",
+    "2:/announcements/:id",
+    "2:/announcements/:id",
     "2:/assignments/:id",
     "2:/assignments/:id/submissions",
     "2:/assignments/:id/submissions/:submissionId",
@@ -368,6 +374,8 @@ describe("AC-CSRF-09: GET allow-list", () => {
     "2:/audit-log",
     "2:/groups",
     "2:/groups/:id",
+    "2:/groups/:id/announcements",
+    "2:/groups/:id/announcements",
     "2:/groups/:id/assignments",
     "2:/groups/:id/lessons",
     "2:/groups/:id/lessons",
@@ -378,6 +386,8 @@ describe("AC-CSRF-09: GET allow-list", () => {
     "2:/lessons/:id",
     "2:/me",
     "2:/memberships",
+    "2:/notifications",
+    "2:/notifications/unread-count",
     "2:/qa/threads/:id",
     "2:/quizzes/:id",
     "2:/quizzes/:id/attempts",
@@ -390,6 +400,7 @@ describe("AC-CSRF-09: GET allow-list", () => {
     "2:/teachers/:id",
     "2:/threads",
     "2:/threads/:id",
+    "2:/unread-count",
   ];
 
   it("registers no GET/HEAD route beyond the allow-list", () => {

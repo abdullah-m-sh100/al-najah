@@ -489,7 +489,7 @@ describe.skipIf(!reachable)("db:ensure-indexes --scope audit (preview and refusa
     expect(collections.filter((c: string) => c === "users")).toHaveLength(1);
     const unknown = run(["--scope", "nope"]);
     expect(unknown.status).toBe(2);
-    expect(unknown.stderr).toMatch(/directory, audit, quizzes, assignments, qa or all/);
+    expect(unknown.stderr).toMatch(/directory, audit, quizzes, assignments, qa, announcements, notifications or all/);
   });
 
   it("execution is refused on a non-test database without --confirm-database, and in production without --allow-production (before any connection)", { timeout: 120_000 }, () => {

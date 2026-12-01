@@ -21,6 +21,7 @@ import type { AddVideoInput, CreateLessonInput, ListQuery, MoveLessonInput, Upda
 import { LessonAttachment } from "./models/lesson-attachment.model.js";
 import { Lesson, type LessonHistoryEntry } from "./models/lesson.model.js";
 import { parseVideoLink } from "./video-links.js";
+import { notifyGroupEvent, type NotificationDispatcher } from "../notifications/notification-dispatcher.js";
 
 /**
  * Teacher content management (contract §2–§7). Ownership: `teacherId` from the session in every filter. Every state
@@ -59,6 +60,7 @@ export interface TeacherContentService {
 export interface TeacherContentServiceOptions {
   now?: Clock;
   ensureIndexes?: () => Promise<void>;
+  notifier?: NotificationDispatcher;
 }
 
 const MINE = { schemaVersion: CONTENT_SCHEMA_VERSION } as const;
@@ -92,6 +94,7 @@ export async function readyAttachments(lessonId: Types.ObjectId): Promise<Attach
 export function createTeacherContentService(options: TeacherContentServiceOptions = {}): TeacherContentService {
   const now = options.now ?? systemClock;
   const ensureIndexes = options.ensureIndexes ?? createContentIndexGuard();
+  const notifier = options.notifier;
 
   /** Explains why a conditional lesson update did not match. */
   async function explain(teacherId: Types.ObjectId, lessonId: Types.ObjectId, expected: { revision?: number; status?: LessonStatus }): Promise<never> {
@@ -115,6 +118,17 @@ export function createTeacherContentService(options: TeacherContentServiceOption
     ).lean<LessonLean>();
     if (!updated) return explain(teacherId, _id, { revision, status: from });
     logger.info(`content.lesson_${action} lessonId=${lessonId} teacherId=${teacherId.toString()}`);
+    if (action === "published") {
+      await notifyGroupEvent(notifier, updated.groupId, (groupName) => ({
+        type: "lesson_published",
+        lessonId: updated._id,
+        publishedAt: at,
+        groupId: updated.groupId,
+        groupName,
+        teacherId,
+        title: updated.title,
+      }));
+    }
     return view(updated);
   }
 

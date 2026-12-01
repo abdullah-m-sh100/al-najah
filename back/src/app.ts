@@ -4,7 +4,7 @@ import express, { type Express } from "express";
 import { env } from "./config/env.js";
 import { configureTrustProxy } from "./config/trust-proxy.js";
 import { ADMIN_MOUNT_PATH, AUTH_MOUNT_PATH, configureBodyParsers, CONTENT_UPLOAD_MOUNT_PATH, STUDENT_MOUNT_PATH, SUBMISSION_UPLOAD_MOUNT_PATH, TEACHER_MOUNT_PATH } from "./middlewares/body-parsers.js";
-import { createContentModule, type ContentModule } from "./modules/content/content.module.js";
+import type { ContentModule } from "./modules/content/content.module.js";
 import { requirePdfContentType } from "./modules/content/content.routes.js";
 import { errorHandler } from "./middlewares/error-handler.js";
 import { notFoundHandler } from "./middlewares/not-found.js";
@@ -23,6 +23,8 @@ import type { AssignmentModule } from "./modules/assignments/assignment.module.j
 import { requireSubmissionPdfContentType } from "./modules/assignments/assignment.routes.js";
 import type { QaModule } from "./modules/qa/qa.module.js";
 import type { QuizModule } from "./modules/quizzes/quiz.module.js";
+import type { AnnouncementModule } from "./modules/announcements/announcement.module.js";
+import type { NotificationModule } from "./modules/notifications/notification.module.js";
 
 export interface AppOptions {
   /** Replaces the default authentication services (tests: clock, mail stand-in, fault injection). */
@@ -53,6 +55,10 @@ export interface AppOptions {
   assignments?: AssignmentModule;
   /** Replaces the Sprint 6 private Q&A module (tests: a clock, an index guard stand-in). */
   qa?: QaModule;
+  /** Replaces the Sprint 7 announcements module. */
+  announcements?: AnnouncementModule;
+  /** Replaces the Sprint 7 notifications module. */
+  notifications?: NotificationModule;
   /** Clock of the IP-level `/auth` limiters (tests only; default `Date.now`). */
   authRateLimiterNow?: () => number;
   /** Replaces the failed group-code budgets shared by registration completion and joining (tests: a clock). */
@@ -118,8 +124,6 @@ export function createApp(options: AppOptions = {}): Express {
 
   // One instance for every route that accepts a group code (OD-S3-09: one IP budget).
   const groupCode = options.groupCodeLimiters ?? createGroupCodeLimiters();
-  const content = options.content ?? createContentModule();
-
   app.use("/api/v1", createApiV1Router(options.auth, { loginPerEmail: limits.loginPerEmail.middleware, groupCode }, options.adminTeachers, options.adminRateLimiters, {
       ...(options.teacherGroups ? { groups: options.teacherGroups } : {}),
       ...(options.teacherRateLimiters ? { limits: options.teacherRateLimiters } : {}),
@@ -127,7 +131,7 @@ export function createApp(options: AppOptions = {}): Express {
       codeLimits: groupCode,
       ...(options.memberships ? { memberships: options.memberships } : {}),
       ...(options.studentRateLimiters ? { limits: options.studentRateLimiters } : {}),
-    }, content, options.adminStudents, options.adminStudentStatus, options.adminAudit, options.quizzes, options.assignments, options.qa));
+    }, options.content, options.adminStudents, options.adminStudentStatus, options.adminAudit, options.quizzes, options.assignments, options.qa, options.announcements, options.notifications));
 
   app.use(notFoundHandler);
   app.use(errorHandler);

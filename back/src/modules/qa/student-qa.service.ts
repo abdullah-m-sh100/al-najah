@@ -12,6 +12,7 @@ import { addPost, createThread, editOwnPost, listPosts, postCounts, softDeletePo
 import type { EditPostInput, PostBodyInput, StudentCreateThreadInput } from "./qa.schemas.js";
 import { QaPost, type QaPostLean } from "./models/qa-post.model.js";
 import { QaThread, type QaThreadLean } from "./models/qa-thread.model.js";
+import { notifyGroupEvent, type NotificationDispatcher } from "../notifications/notification-dispatcher.js";
 
 /**
  * The student's side of the private Q&A (contract §9). The student of every query is the session user; a student reaches
@@ -45,6 +46,7 @@ export interface StudentQaService {
 export interface StudentQaServiceOptions {
   now?: Clock;
   ensureIndexes?: () => Promise<void>;
+  notifier?: NotificationDispatcher;
 }
 
 const MINE = { schemaVersion: QA_SCHEMA_VERSION } as const;
@@ -52,6 +54,7 @@ const MINE = { schemaVersion: QA_SCHEMA_VERSION } as const;
 export function createStudentQaService(options: StudentQaServiceOptions = {}): StudentQaService {
   const now = options.now ?? systemClock;
   const ensureIndexes = options.ensureIndexes ?? createQaIndexGuard();
+  const notifier = options.notifier;
 
   /** The student's own thread, with the group they may still read; `404` otherwise. */
   async function ownThread(studentId: Types.ObjectId, threadId: string): Promise<{ thread: QaThreadLean; group: { _id: Types.ObjectId; name: string } }> {
@@ -105,6 +108,13 @@ export function createStudentQaService(options: StudentQaServiceOptions = {}): S
       const group = await requireStudentGroup(studentId, input.groupId);
       if (await groupHasWorkspace(group._id)) throw qaWorkspaceUnsupported();
       const { thread } = await createThread({ group, studentId, createdBy: "student", authorId: studentId, title: input.title, body: input.body, at: now() });
+      await notifyGroupEvent(notifier, group._id, (groupName) => ({
+        type: "qa_thread_created",
+        threadId: thread._id,
+        groupId: group._id,
+        groupName,
+        teacherId: thread.teacherId,
+      }));
       return view(studentId, thread, group, 1, 50);
     },
 
@@ -117,7 +127,16 @@ export function createStudentQaService(options: StudentQaServiceOptions = {}): S
       await ensureIndexes();
       const { thread } = await ownThread(studentId, threadId);
       if (thread.deletedAt !== null) throw threadNotFound();
-      return toPost(await addPost(thread, studentId, "student", input.body, now()), studentId);
+      const post = await addPost(thread, studentId, "student", input.body, now());
+      await notifyGroupEvent(notifier, thread.groupId, (groupName) => ({
+        type: "qa_student_replied",
+        threadId: thread._id,
+        postId: post._id,
+        groupId: thread.groupId,
+        groupName,
+        teacherId: thread.teacherId,
+      }));
+      return toPost(post, studentId);
     },
 
     async editPost(studentId, postId, input) {

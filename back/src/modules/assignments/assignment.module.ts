@@ -8,6 +8,7 @@ import { createStudentAssignmentService, type StudentAssignmentService } from ".
 import { configuredSubmissionDir, createSubmissionStorage, defaultSubmissionDir } from "./submission-storage.js";
 import { createSubmissionUploadService, type SubmissionUploadService } from "./submission-upload.service.js";
 import { createTeacherAssignmentService, type TeacherAssignmentService } from "./teacher-assignment.service.js";
+import type { NotificationDispatcher } from "../notifications/notification-dispatcher.js";
 
 /**
  * Sprint 6 wiring for assignments: one index guard for all services, an injectable clock, the route budgets, and the
@@ -32,6 +33,7 @@ export interface AssignmentModuleOptions {
   ensureIndexes?: () => Promise<void>;
   limiterNow?: () => number;
   maxBytes?: number;
+  notifier?: NotificationDispatcher;
 }
 
 export function createAssignmentModule(options: AssignmentModuleOptions = {}): AssignmentModule {
@@ -41,7 +43,7 @@ export function createAssignmentModule(options: AssignmentModuleOptions = {}): A
   const clock = options.now ? { now: options.now } : {};
   return {
     storage,
-    teacher: createTeacherAssignmentService({ ...clock, ensureIndexes }),
+    teacher: createTeacherAssignmentService({ ...clock, ensureIndexes, notifier: options.notifier }),
     student: createStudentAssignmentService({ ...clock, ensureIndexes }),
     uploads: createSubmissionUploadService({ storage, ...clock, ensureIndexes, ...(options.maxBytes ? { maxBytes: options.maxBytes } : {}) }),
     limits: createAssignmentRateLimiters(options.limiterNow),

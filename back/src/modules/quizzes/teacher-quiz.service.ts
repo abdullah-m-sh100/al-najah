@@ -28,6 +28,7 @@ import { buildQuestions, totalPointsOf } from "./quiz-rules.js";
 import type { CreateQuizInput, UpdateQuizInput } from "./quiz.schemas.js";
 import { QuizAttempt, type QuizAttemptLean } from "./models/quiz-attempt.model.js";
 import { Quiz, type QuizLean } from "./models/quiz.model.js";
+import { notifyGroupEvent, type NotificationDispatcher } from "../notifications/notification-dispatcher.js";
 
 /**
  * Teacher quiz management (contract §4–§6, §10). Ownership: `teacherId` from the session in every filter. Every state
@@ -68,6 +69,7 @@ export interface TeacherQuizService {
 export interface TeacherQuizServiceOptions {
   now?: Clock;
   ensureIndexes?: () => Promise<void>;
+  notifier?: NotificationDispatcher;
 }
 
 const MINE = { schemaVersion: QUIZ_SCHEMA_VERSION } as const;
@@ -95,6 +97,7 @@ const NONE: Participation = { started: 0, submitted: 0 };
 export function createTeacherQuizService(options: TeacherQuizServiceOptions = {}): TeacherQuizService {
   const now = options.now ?? systemClock;
   const ensureIndexes = options.ensureIndexes ?? createQuizIndexGuard();
+  const notifier = options.notifier;
 
   async function members(groupId: Types.ObjectId): Promise<number> {
     return Membership.countDocuments({ groupId, status: "approved", schemaVersion: MEMBERSHIP_SCHEMA_VERSION });
@@ -200,6 +203,14 @@ export function createTeacherQuizService(options: TeacherQuizServiceOptions = {}
       ).lean<QuizLean>();
       if (!published) return explain(teacherId, _id, { revision, draft: true });
       logger.info(`quizzes.published quizId=${quizId} teacherId=${teacherId.toString()}`);
+      await notifyGroupEvent(notifier, published.groupId, (groupName) => ({
+        type: "quiz_published",
+        quizId: published._id,
+        groupId: published.groupId,
+        groupName,
+        teacherId,
+        title: published.title,
+      }));
       return view(published, at);
     },
 
