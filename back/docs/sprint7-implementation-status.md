@@ -56,7 +56,7 @@ All checks ran from an isolated copy of the repository. The existing `*.browser.
 4. A thread the TEACHER opens notifies nobody (not one of the nine events).
 5. Notification text includes announcement, lesson, quiz and assignment **titles** (never bodies, scores or feedback). The three Q&A events are generic: no thread title or message (§10.1). Records outlive a deleted or unpublished target; the destination then answers not found.
 6. No real-time updates: the badge is read on load, on navigation and after a read action. No TTL.
-7. ~~Notification templates written as unicode escapes.~~ **Resolved after G-COMMIT** (2026-12-01, owner-authorized cleanup, not yet committed): the nine messages are readable Arabic in `notifications/notification-messages.ar.ts`, the one exact-file exception of `AC-LANG-05` (see `ac-lang-05-localization-exception.md`). Stored payloads are unchanged.
+7. ~~Notification templates written as unicode escapes.~~ **Resolved** (2026-12-01, owner-authorized cleanup): the nine messages are readable Arabic in `notifications/notification-messages.ar.ts`, the one exact-file exception of `AC-LANG-05` (see `ac-lang-05-localization-exception.md`). Stored payloads are unchanged. The Sprint 7 implementation is committed up to `570ca53` and this localization cleanup at `154011f`. Automated engineering verification is completed; final owner acceptance is deferred; production readiness is not established.
 
 ## 5. Pending (separate owner authorizations)
 
