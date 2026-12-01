@@ -1,4 +1,5 @@
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -9,6 +10,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { env } from "../src/config/env.js";
 import { Session, User } from "../src/modules/auth/models/index.js";
 import { generateSessionToken } from "../src/modules/auth/session-token.js";
+import { ARABIC_EXCEPTION_FILES, ARABIC_MAIL_DIRECTORY, filesWithArabic, isArabicAllowed, sourceFiles } from "./helpers/arabic-source-guard.js";
 import { CLOCK_START, DAY, createSessionFor, createUser, fakeClock, serviceWithClock } from "./helpers/auth-fixtures.js";
 import { COMPLETE, LOGIN, ORIGIN, REGISTER, createHarness, rawPending, rawUsers } from "./helpers/auth-api.js";
 import { clearCollections, connectTestDatabase, disconnectTestDatabase, isTestDatabaseReachable } from "./helpers/test-db.js";
@@ -158,29 +160,52 @@ describe.skipIf(!reachable)("AC-SES-04 the TTL index is cleanup only: expiry giv
   });
 });
 
-/** Every `.ts` file under a directory, except node_modules and build output. */
-function sourceFiles(directory: string): string[] {
-  const found: string[] = [];
-  for (const name of readdirSync(directory)) {
-    if (name === "node_modules" || name === "dist" || name === ".next") continue;
-    const path = join(directory, name);
-    if (statSync(path).isDirectory()) found.push(...sourceFiles(path));
-    else if (/\.(ts|tsx)$/.test(name)) found.push(path);
-  }
-  return found;
-}
-
 describe("AC-LANG-05 English identifiers: Arabic appears only in templates, catalogues and UI", () => {
   const ARABIC = /[؀-ۿ]/;
   const rel = (path: string) => path.replace(/\\/g, "/");
 
-  it("the Backend source has Arabic only in the email templates and the Arabic mail copy", () => {
-    const withArabic = sourceFiles(join(BACK, "src"))
-      .filter((path) => ARABIC.test(readFileSync(path, "utf8")))
-      .map((path) => rel(path).split("/back/")[1])
-      .sort();
-    expect(withArabic.length).toBeGreaterThan(0); // the Arabic email template exists
-    for (const file of withArabic) expect(file, file).toMatch(/^src\/modules\/mail\//);
+  it("the Backend source has Arabic only in the mail module and the one approved notification catalogue", () => {
+    const withArabic = filesWithArabic(BACK);
+    expect(withArabic.some((file) => file.startsWith(ARABIC_MAIL_DIRECTORY))).toBe(true); // the Arabic email template exists
+    expect(withArabic.filter((file) => !isArabicAllowed(file))).toEqual([]);
+  });
+
+  it("the exception is exactly one existing file (docs/ac-lang-05-localization-exception.md), not a folder or a pattern", () => {
+    expect(ARABIC_EXCEPTION_FILES).toEqual(["src/modules/notifications/notification-messages.ar.ts"]);
+    expect(filesWithArabic(BACK)).toContain("src/modules/notifications/notification-messages.ar.ts");
+  });
+
+  it("the guard rejects Arabic anywhere else, written literally or as escapes", () => {
+    const root = mkdtempSync(join(tmpdir(), "alnajah-arabic-guard-"));
+    const plant = (file: string, text: string) => {
+      mkdirSync(dirname(join(root, file)), { recursive: true });
+      writeFileSync(join(root, file), text, "utf8");
+    };
+    const literal = 'export const text = "نص";\n';
+    const rejected = [
+      "src/app.ts",
+      "src/modules/notifications/notification-dispatcher.ts",
+      "src/modules/notifications/other-messages.ar.ts", // the suffix grants nothing
+      "src/modules/notifications/notification-messages.ar.tsx",
+      "src/modules/notifications/models/notification-messages.ar.ts",
+      "src/modules/announcements/notification-messages.ar.ts", // the same name in another folder
+      "src/notification-messages.ar.ts",
+      "src/modules/mailer/template.ts", // not the mail module
+    ];
+    try {
+      for (const file of rejected) plant(file, literal);
+      plant("src/modules/qa/escaped.ts", 'export const text = "\\u0646\\u0635";\n');
+      plant("src/modules/qa/braced.ts", 'export const text = "\\u{646}\\u{0635}";\n');
+      plant("src/modules/qa/english.ts", 'export const text = "\\u2026 plain";\n');
+      plant("src/modules/mail/templates/mail.ts", literal);
+      plant("src/modules/notifications/notification-messages.ar.ts", literal);
+
+      const found = filesWithArabic(root);
+      expect(found.filter((file) => !isArabicAllowed(file))).toEqual([...rejected, "src/modules/qa/braced.ts", "src/modules/qa/escaped.ts"].sort());
+      expect(found.filter(isArabicAllowed)).toEqual(["src/modules/mail/templates/mail.ts", "src/modules/notifications/notification-messages.ar.ts"]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 
   it("the Frontend type declarations (types.ts) contain no Arabic: codes, fields and enum values are English", () => {

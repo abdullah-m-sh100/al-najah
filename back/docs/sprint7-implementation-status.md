@@ -10,7 +10,7 @@
 ## 1. Scope & modules
 
 - `back/src/modules/announcements/`: constants, indexes, model, rules, schemas, errors, mapper, access, service, routes, module.
-- `back/src/modules/notifications/`: constants, indexes, model, schemas, errors, mapper, dispatcher, service (with the index guard), routes, module.
+- `back/src/modules/notifications/`: constants, indexes, model, schemas, errors, mapper, Arabic message catalogue, dispatcher, service (with the index guard), routes, module.
 - Event hooks after the committed write in `content`, `quizzes`, `assignments` (publish and first grade), `qa`, and the membership approval (composed in `modules/index.ts`).
 - Frontend: `features/announcements/`, `features/notifications/`, six new pages, header bell, shell titles, links from the teacher group page and the student's group card.
 
@@ -56,7 +56,7 @@ All checks ran from an isolated copy of the repository. The existing `*.browser.
 4. A thread the TEACHER opens notifies nobody (not one of the nine events).
 5. Notification text includes announcement, lesson, quiz and assignment **titles** (never bodies, scores or feedback). The three Q&A events are generic: no thread title or message (§10.1). Records outlive a deleted or unpublished target; the destination then answers not found.
 6. No real-time updates: the badge is read on load, on navigation and after a read action. No TTL.
-7. The nine notification templates in `notification-dispatcher.ts` are written as `\u` escapes, so the Sprint 1 `AC-LANG-05` source scan (Arabic only under `src/modules/mail/`) does not see them. Follow-up for owner approval: move them to a readable catalogue file and name that file in the scan.
+7. ~~Notification templates written as unicode escapes.~~ **Resolved after G-COMMIT** (2026-12-01, owner-authorized cleanup, not yet committed): the nine messages are readable Arabic in `notifications/notification-messages.ar.ts`, the one exact-file exception of `AC-LANG-05` (see `ac-lang-05-localization-exception.md`). Stored payloads are unchanged.
 
 ## 5. Pending (separate owner authorizations)
 
